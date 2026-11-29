@@ -214,6 +214,22 @@
 - Before adding them, one `fastLatest` CDX request per site confirmed the Archive has HTML captures of each address. `google.com/reader` has none, so the card uses `reader.google.com`.
 - Tests: every address normalizes, and its slug decodes back to the same URL. In the browser, each card is a single link, all six are reachable by keyboard with a visible focus ring, and axe passes.
 
+## 2026-11-29: exhumation-crawler spec
+
+- Wrote `requirements.md` (EARS, 9 requirements), `design.md` and `tasks.md` (12 tasks) in `.kiro/specs/exhumation-crawler/`. Nothing is implemented yet; this is waiting for review.
+- Built on existing pieces:
+  - `lib/wayback.ts`: the limiter, cache and `RetryLaterError` give a pause instead of a sleep.
+  - `Deadline`: each step stays within its budget.
+  - `lib/domain.ts`: the same-site check.
+  - `lib/storage.ts`: private Blob storage.
+  - `proxy.ts`: host routing.
+  - `security.md`: content-origin headers and the sandbox.
+- **Decisions to review:**
+  - One `files` table with `kind` instead of separate `pages`/`assets`, and `job_events` instead of a jsonb log.
+  - External links go to `web.archive.org/web/<ts>/…`.
+  - Local dev splits origins by host: `localhost` vs `127.0.0.1`.
+  - Global guards: at most 2 active jobs, and a storage budget of about 800 MB of the free 1 GB Blob tier.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections
