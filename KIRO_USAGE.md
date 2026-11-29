@@ -106,6 +106,25 @@
 
 **Test runner:** `maxWorkers: 1`. Two concurrent in-process Postgres (PGlite) compilations exceeded this machine's free commit memory of about 3 GB. Full suite: 448 tests in 28 s.
 
+## 2026-11-29: tombstone-lookup tasks 18–21 (UI)
+
+**Completed tasks**
+- 18: `SearchForm` (validates in the browser with the same `normalizeUrl` as the server) and the home page.
+- 19: `Tombstone` card and loading placeholder, status icons, `status-meta`, epitaph and date helpers.
+- 20: `Timeline` with the Prime bar, a scrollable region at 320 px, and a screen-reader list of year counts.
+- 21: `TombView` state machine (loading, full, stale, empty, unavailable, 400, 429, other errors) and `/tomb/[slug]` under Cache Components (`params` awaited inside `<Suspense>`, plus a `connection()` marker for metadata).
+
+**Checks**
+- 471 tests, typecheck, lint and `next build` pass. `/tomb/[slug]` builds as Partial Prerender.
+- `scripts/smoke-pages.ps1` server-renders `/`, `/tomb/geocities.com`, `/tomb/localhost` and an invalid slug. All four PASS.
+- **PPR finding:** an invalid slug streams the not-found page with HTTP 200, because the status is sent before `notFound()` runs inside `<Suspense>`. The page is `noindex`.
+- **Accessibility review** against `design-system.md`, done by hand because the hook didn't fire:
+  - Colors come from tokens only. Every status has an icon and a label.
+  - The search is labelled with `aria-describedby` hint and error text and `aria-invalid`. One `h1` per state, and a `role="status"` live region.
+  - The chart region is focusable. Touch targets are ≥ 44 px (`min-h-11`). The pulse is `motion-safe` only.
+  - Fix made: the Timeline's year labels were 10 px, below the 12 px minimum.
+- **Not done:** keyboard and accessibility-snapshot checks in a real browser. The playwright MCP wasn't available in this session, so these move to task 22.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections

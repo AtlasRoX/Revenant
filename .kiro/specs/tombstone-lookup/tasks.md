@@ -173,24 +173,24 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ] 17.3 Checkpoint: `npm run lint` and `npm run build` pass. With `npm run dev`, a single call to `/api/lookup?url=geocities.com` returns a full result; if Neon or Blob isn't configured yet, the cache stays off and the response is still correct.
   - _Requirements: 9.1–9.8_
 
-- [ ] 18. Home page search
-  - [ ] 18.1 Write `components/SearchForm.tsx` (client): a labelled input, a submit button, Enter to submit, `normalizeUrl` on submit, an inline error with `aria-describedby` and `aria-invalid`. On success it runs `router.push("/tomb/" + encodeSlug(url))`.
-  - [ ] 18.2 Write `app/page.tsx`: a heading, a one-line explanation, and `SearchForm`.
+- [x] 18. Home page search
+  - [x] 18.1 Write `components/SearchForm.tsx` (client): a labelled input, a submit button, Enter to submit, `normalizeUrl` on submit, an inline error with `aria-describedby` and `aria-invalid`. On success it runs `router.push("/tomb/" + encodeSlug(url))`.
+  - [x] 18.2 Write `app/page.tsx`: a heading, a one-line explanation, and `SearchForm`.
   - _Requirements: 10.1–10.3_
 
-- [ ] 19. Tombstone card
-  - [ ] 19.1 Write `components/status-meta.ts` and inline SVG status icons, following the color mapping in `design-system.md`.
-  - [ ] 19.2 Write `components/tombstone-text.ts` (pure epitaph and date helpers) and unit-test it.
-  - [ ] 19.3 Write `components/Tombstone.tsx`:
+- [x] 19. Tombstone card
+  - [x] 19.1 Write `components/status-meta.ts` and inline SVG status icons, following the color mapping in `design-system.md`.
+  - [x] 19.2 Write `components/tombstone-text.ts` (pure epitaph and date helpers) and unit-test it.
+  - [x] 19.3 Write `components/Tombstone.tsx` (the placeholder is `TombstonePlaceholder`, keeping the host as the page's `h1` while loading):
     - An arched `<article>` with the host as `h1`.
     - The status row (icon, label and color) and the reason.
     - The epitaph, `<time dateTime>` dates, and the capture count.
     - A `placeholder` variant that pulses only under `motion-safe:`.
   - _Requirements: 11.1–11.3, 13.1, 13.8_
 
-- [ ] 20. Timeline
-  - [ ] 20.1 Write `components/timeline-data.ts` (`timelineSummary`, `labelYears`) and unit-test it.
-  - [ ] 20.2 Write `components/Timeline.tsx`:
+- [x] 20. Timeline
+  - [x] 20.1 Write `components/timeline-data.ts` (`timelineSummary`, `labelYears`) and unit-test it.
+  - [x] 20.2 Write `components/Timeline.tsx`:
     - A `<figure>` with a figcaption summary and `aria-hidden` bars.
     - A highlighted and labelled Prime bar.
     - Year labels thinned to fit, and a scrollable focusable region at 320px.
@@ -199,12 +199,12 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ]* 20.3 Add a "Show as table" disclosure with a real `<table>`.
   - _Requirements: 12.1–12.5_
 
-- [ ] 21. Tomb page and states
-  - [ ] 21.1 Write `components/tomb-view-state.ts`, a pure reducer for `loading`, `ready` (`archive` ok, stale or unavailable; empty or not) and `error` (400, 429, other). Unit-test every transition.
-  - [ ] 21.2 Write `components/TombView.tsx` (client):
+- [x] 21. Tomb page and states
+  - [x] 21.1 Write `components/tomb-view-state.ts`, a pure reducer for `loading`, `ready` (`archive` ok, stale or unavailable; empty or not) and `error` (400, 429, other). Unit-test every transition.
+  - [x] 21.2 Write `components/TombView.tsx` (client):
     - Fetches with an `AbortController` and renders each state from the design.
     - The unavailable and other-error states show Retry. Loading uses a `role="status"` region.
-  - [ ] 21.3 Write `app/tomb/[slug]/page.tsx` and `app/tomb/[slug]/not-found.tsx`.
+  - [x] 21.3 Write `app/tomb/[slug]/page.tsx` and `app/tomb/[slug]/not-found.tsx`. With Partial Prerendering, an invalid slug streams the not-found state with HTTP 200 (status is sent before `notFound()` runs inside `<Suspense>`); every tomb page is `noindex`.
     - Await `params` inside a `<Suspense>` child (Cache Components), and call `notFound()` when `decodeSlug` fails.
     - `generateMetadata` sets the title; a `connection()` dynamic marker goes with it.
   - _Requirements: 3.4, 11.4, 13.1–13.8_
