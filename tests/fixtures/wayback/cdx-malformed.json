@@ -1,0 +1,10 @@
+[["timestamp","original","statuscode","mimetype","digest"],
+["20060101000000","http://example.org/","200","text/html","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],
+["2006","http://example.org/","200","text/html","BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"],
+["20060202000000","http://example.org/","200"],
+[20060303000000,"http://example.org/","200","text/html","CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"],
+"not a row",
+null,
+["20060404000000","http://example.org/","200","text/html","DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD","extra"],
+["20061305000000","http://example.org/","200","text/html","EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"]
+]

@@ -7,8 +7,9 @@ import { scheduleAfterResponse, type Schedule } from "./background";
 import { getCacheRow, getSql, upsertCacheRow, type Sql } from "./db";
 import type { Deadline } from "./deadline";
 import { env } from "./env";
+import { mergeCaptures, parseCdxBody, type Capture } from "./cdx";
 import { getObject, putObject, vercelBlob, type BlobClient } from "./storage";
-import { rawCaptureUrl } from "./url";
+import { cdxQueryUrl, rawCaptureUrl } from "./url";
 
 /**
  * The only module that talks to archive.org (wayback-etiquette.md):
@@ -357,6 +358,71 @@ export async function waybackGet(url: string, opts: WaybackOptions, deps: Waybac
     return { status: cached.status, finalUrl: cached.finalUrl, contentType: cached.contentType, body: cached.body, source: "stale" };
   }
   throw new ArchiveUnavailableError("The Internet Archive isn't responding", { cause: lastError });
+}
+
+// ---------------------------------------------------------------------------
+// Capture history (Requirement 6)
+// ---------------------------------------------------------------------------
+
+export interface CaptureHistory {
+  captures: Capture[];
+  /** True when the main query hit the row cap; counts then cover only part of the history. */
+  truncated: boolean;
+  source: Source;
+}
+
+export interface CaptureOptions extends Omit<WaybackOptions, "ttl"> {
+  /** CDX_MAX_ROWS; defaults to env.config().cdxMaxRows. */
+  maxRows?: number;
+}
+
+export const LATEST_ROWS = 50;
+
+async function cdx(normalizedUrl: string, limit: number, withTrailingSlash: boolean, opts: CaptureOptions, deps?: WaybackDeps) {
+  const res = await waybackGet(cdxQueryUrl(normalizedUrl, { limit, withTrailingSlash }), { ...opts, ttl: "7d" }, deps);
+  // 404 and other definitive 4xx (e.g. 403 for an excluded site) mean "no captures".
+  const captures = res.status === 200 ? parseCdxBody(res.body) : [];
+  return { captures, source: res.source };
+}
+
+/**
+ * Bounded capture history for one URL:
+ * 1. the main query (oldest `maxRows` rows);
+ * 2. if empty and the path isn't root, the trailing-slash variant;
+ * 3. if the cap was hit, one more query for the latest 50 rows, so `died` is exact.
+ * Optional steps are skipped when they don't fit the deadline. Throws
+ * ArchiveUnavailableError only when the main query fails with nothing cached.
+ */
+export async function getCaptures(normalizedUrl: string, opts: CaptureOptions = {}, deps?: WaybackDeps): Promise<CaptureHistory> {
+  const maxRows = opts.maxRows ?? env.config().cdxMaxRows;
+  const canTry = () => !opts.deadline || opts.deadline.canFit(MIN_REQUEST_MS);
+
+  const main = await cdx(normalizedUrl, maxRows, false, opts, deps);
+  let { captures } = main;
+
+  if (captures.length === 0 && new URL(normalizedUrl).pathname !== "/" && canTry()) {
+    try {
+      captures = (await cdx(normalizedUrl, maxRows, true, opts, deps)).captures;
+    } catch (err) {
+      if (!(err instanceof ArchiveUnavailableError)) throw err;
+    }
+  }
+
+  let truncated = false;
+  if (captures.length >= maxRows) {
+    truncated = true;
+    if (canTry()) {
+      try {
+        const latest = await cdx(normalizedUrl, -LATEST_ROWS, false, opts, deps);
+        captures = mergeCaptures(captures, latest.captures);
+      } catch (err) {
+        if (!(err instanceof ArchiveUnavailableError)) throw err;
+        // Keep the first batch; `truncated` already says the counts are partial.
+      }
+    }
+  }
+
+  return { captures, truncated, source: main.source };
 }
 
 /** Raw capture (`id_`). A full 14-digit timestamp never changes, so it's cached forever. */

@@ -105,17 +105,17 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
     - Hosts off the allowlist are rejected; the User-Agent header is set; a cache outage is tolerated.
   - _Requirements: 8.1–8.6, 9.7, 14.5, 14.6_
 
-- [ ] 11. CDX parsing, life span and capture fetching
-  - [ ] 11.1 Add fixtures to `tests/fixtures/wayback/`: a CDX response with gap years, a header-only response, malformed rows, reordered columns, and a response truncated at `CDX_MAX_ROWS`.
-  - [ ] 11.2 Implement `lib/cdx.ts`: `parseCdx`, `computeLifespan` and `tsToIso`.
-  - [ ] 11.3 Implement `getCaptures` in `lib/wayback.ts`:
+- [x] 11. CDX parsing, life span and capture fetching
+  - [x] 11.1 Add fixtures to `tests/fixtures/wayback/`: a CDX response with gap years, a header-only response, malformed rows and reordered columns, each documented in `SOURCES.md`. These are hand-written in the real CDX shape; the fetch MCP wasn't connected in this session, so the truncated response is generated in the test with a small `maxRows`.
+  - [x] 11.2 Implement `lib/cdx.ts`: `parseCdx`, `computeLifespan` and `tsToIso`.
+  - [x] 11.3 Implement `getCaptures` in `lib/wayback.ts`:
     - The main query.
     - The slash-variant retry when there are 0 rows.
     - The extra `limit=-50` query and `truncated` flag when the row cap is hit, both deadline-aware.
     - The source reported through.
-  - [ ] 11.4 Write unit tests for the parser and life span: header mapping, skipped malformed rows, empty and header-only responses, gap years filled with 0, the prime tie going to the earliest year, and `latestHtml` order.
-  - [ ] 11.5 Write unit tests for `getCaptures`: the query URL shape, the slash fallback, truncation merging, and the extra query being skipped when it doesn't fit.
-  - [ ] 11.6 Write property tests P7 and P9.
+  - [x] 11.4 Write unit tests for the parser and life span: header mapping, skipped malformed rows, empty and header-only responses, gap years filled with 0, the prime tie going to the earliest year, and `latestHtml` order.
+  - [x] 11.5 Write unit tests for `getCaptures`: the query URL shape, the slash fallback, truncation merging, and the extra query being skipped when it doesn't fit.
+  - [x] 11.6 Write property tests P7 and P9.
   - _Requirements: 6.1–6.3, 7.1, 7.5–7.7, 14.3, 14.4_
 
 - [ ] 12. Text extraction, similarity and parking markers

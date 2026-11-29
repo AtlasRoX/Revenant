@@ -1,0 +1,8 @@
+[["timestamp","original","statuscode","mimetype","digest"],
+["20040312101530","http://www.example-dead-site.com:80/","200","text/html","2S4Q3JY6XKQZ5D3HN3T4WOC5BWBB4TLV"],
+["20050102083000","http://www.example-dead-site.com/","200","text/html","7HPLTN6UVZJ5ZK4G4QOPYLDKUOY4AZ3K"],
+["20050611194512","http://www.example-dead-site.com/","200","text/html","QF6GLSZ3IYO5VXKWJBR6SVQZTV2NZ7JA"],
+["20051130120000","http://example-dead-site.com/","200","text/html","K2NV5TSM3MDCEU6LOFQ4R7T5WWN4BXQ6"],
+["20080415000000","http://www.example-dead-site.com/","200","text/html","LQJ3FVJ3WMB7UOQ6G3NHC5R2U6W4CYQX"],
+["20080901223344","http://www.example-dead-site.com/","200","text/plain","DFD3R7JZ4M2BX6QO3NWYQ2T6NLX5H7KC"]
+]

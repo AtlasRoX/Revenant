@@ -7,6 +7,7 @@ import {
   cacheKey,
   createCacheStore,
   createLimiter,
+  getCaptures,
   getRawCapture,
   parseRetryAfter,
   SEVEN_DAYS_MS,
@@ -391,6 +392,90 @@ describe("createCacheStore", () => {
     const store = createCacheStore(pgliteSql(db), failing);
     await expect(store.write({ key: "k3", requestUrl: CDX, status: 200, contentType: null, finalUrl: CDX, body: new Uint8Array([1]) })).rejects.toThrow("blob down");
     expect((await db.query("select 1 from wayback_cache")).rows).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getCaptures
+// ---------------------------------------------------------------------------
+
+describe("getCaptures", () => {
+  const HEADER = ["timestamp", "original", "statuscode", "mimetype", "digest"];
+  const rows = (stamps: string[]) => JSON.stringify([HEADER, ...stamps.map((s) => [s, "http://example.com/a", "200", "text/html", `D${s}`])]);
+  const params = (url: string) => new URL(url).searchParams;
+  const yearly = (from: number, n: number) => Array.from({ length: n }, (_, i) => `${from + i}0101000000`);
+
+  it("returns the parsed main query and its source", async () => {
+    const h = harness({ routes: () => new Response(rows(["20040101000000", "20050101000000"])) });
+    const r = await getCaptures("http://example.com/", { maxRows: 100 }, h.deps);
+    expect(r).toMatchObject({ truncated: false, source: "network" });
+    expect(r.captures).toHaveLength(2);
+    expect(params(h.calls[0]!.url).get("url")).toBe("example.com");
+    expect(params(h.calls[0]!.url).get("limit")).toBe("100");
+  });
+
+  it("retries the trailing-slash variant when a non-root path has no captures", async () => {
+    const h = harness({
+      routes: (url) => (params(url).get("url") === "example.com/a/" ? new Response(rows(["20060101000000"])) : new Response(JSON.stringify([HEADER]))),
+    });
+    const r = await getCaptures("http://example.com/a", { maxRows: 100 }, h.deps);
+    expect(r.captures.map((c) => c.timestamp)).toEqual(["20060101000000"]);
+    expect(h.calls.map((c) => params(c.url).get("url"))).toEqual(["example.com/a", "example.com/a/"]);
+  });
+
+  it("does not try the slash variant for the root path", async () => {
+    const h = harness({ routes: () => new Response(JSON.stringify([HEADER])) });
+    const r = await getCaptures("http://example.com/", { maxRows: 100 }, h.deps);
+    expect(r.captures).toEqual([]);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("fetches the latest 50 rows when the cap is hit, merges them, and flags truncation", async () => {
+    const h = harness({
+      routes: (url) => (params(url).get("limit") === "-50" ? new Response(rows(["20240101000000", "20250101000000"])) : new Response(rows(yearly(1996, 5)))),
+    });
+    const r = await getCaptures("http://example.com/", { maxRows: 5 }, h.deps);
+    expect(r.truncated).toBe(true);
+    expect(r.captures.map((c) => c.timestamp.slice(0, 4))).toEqual(["1996", "1997", "1998", "1999", "2000", "2024", "2025"]);
+    expect(h.calls.map((c) => params(c.url).get("limit"))).toEqual(["5", "-50"]);
+  });
+
+  it("skips the extra query when it doesn't fit the deadline but keeps the truncation flag", async () => {
+    const h = harness({ routes: () => new Response(rows(yearly(1996, 5))) });
+    let calls = 0;
+    const deadline = { signal: new AbortController().signal, remaining: () => 1_000_000, canFit: () => calls++ === 0, expired: () => false, dispose() {} };
+    const r = await getCaptures("http://example.com/", { maxRows: 5, deadline }, h.deps);
+    expect(r.truncated).toBe(true);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("keeps the first batch when the extra query fails", async () => {
+    const h = harness({
+      routes: (url) => (params(url).get("limit") === "-50" ? new Response("", { status: 503 }) : new Response(rows(yearly(1996, 5)))),
+    });
+    const r = await getCaptures("http://example.com/", { maxRows: 5, maxAttempts: 1 }, h.deps);
+    expect(r.truncated).toBe(true);
+    expect(r.captures).toHaveLength(5);
+  });
+
+  it("treats a 403 (excluded site) and a 404 as no captures", async () => {
+    for (const status of [403, 404]) {
+      const h = harness({ routes: () => new Response("Blocked", { status }) });
+      expect((await getCaptures("http://example.com/", { maxRows: 100 }, h.deps)).captures).toEqual([]);
+    }
+  });
+
+  it("passes the Archive being down through as ArchiveUnavailableError", async () => {
+    const h = harness({ routes: () => new Response("", { status: 503 }) });
+    await expect(getCaptures("http://example.com/", { maxRows: 100, maxAttempts: 2 }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+  });
+
+  it("reports a stale source when the main query came from stale cache", async () => {
+    const url = cdxQueryUrl("http://example.com/", { limit: 100 });
+    const h = harness({ cache: [{ ...entry(url, new Date(0)), body: new TextEncoder().encode(rows(["20040101000000"])) }], routes: () => new Response("", { status: 500 }) });
+    const r = await getCaptures("http://example.com/", { maxRows: 100, maxAttempts: 1 }, h.deps);
+    expect(r.source).toBe("stale");
+    expect(r.captures).toHaveLength(1);
   });
 });
 
