@@ -31,9 +31,9 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - _Requirements: 11.1, 13.8_
 
 - [ ] 4. Neon migrations
-  - [ ] 4.1 Write `db/migrations/0001_wayback_cache.sql` (the table only; no RLS, no bucket).
-  - [ ] 4.2 Write `db/migrations/0002_rate_limits.sql`: the table `(ip, bucket, window_start, count)` and the plpgsql function `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)`, without `security definer`.
-  - [ ] 4.3 Write `scripts/db-migrate.ts` and the `db:migrate` npm script. It uses a `Client` from `@neondatabase/serverless` over WebSockets, creates `schema_migrations`, and applies unrecorded files in filename order, each in its own transaction. Unit-test it with a fake `Client`.
+  - [x] 4.1 Write `db/migrations/0001_wayback_cache.sql` (the table only; no RLS, no bucket).
+  - [x] 4.2 Write `db/migrations/0002_rate_limits.sql`: the table `(ip, bucket, window_start, count)` and the plpgsql function `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)`, without `security definer`.
+  - [x] 4.3 Write `scripts/db-migrate.mts` and the `db:migrate` npm script. It uses a `Client` from `@neondatabase/serverless` over WebSockets, creates `schema_migrations`, and applies unrecorded files in filename order, each in its own transaction. It's unit-tested with a fake `Client`, and the real SQL is tested against PGlite (in-process Postgres), including `hit_rate_limit` limits, separate IPs and buckets, pruning and argument checks.
   - [x] 4.4 Add a README "Setup" section:
     - In the Vercel dashboard → Storage, add Neon and a **Private** Blob store, and connect both to the project.
     - Run `vercel env pull .env.local`, then `npm run db:migrate`.

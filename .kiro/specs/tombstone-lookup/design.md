@@ -60,7 +60,7 @@ sequenceDiagram
 | `lib/db.ts` | server-only | One lazy Neon client (`neon(DATABASE_URL)`), typed query helpers, snake_case → camelCase mapping |
 | `lib/storage.ts` | server-only | `putObject`, `getObject`, `deleteObject` over `@vercel/blob`, private access only |
 | `lib/env.ts` | server-only | Validated env, lazy getters for the database, Blob and the rate-limit secret |
-| `scripts/db-migrate.ts` | script | `npm run db:migrate`: applies `db/migrations/*.sql`, recorded in `schema_migrations` |
+| `scripts/db-migrate.mts` | script | `npm run db:migrate`: applies `db/migrations/*.sql`, recorded in `schema_migrations` |
 | `app/api/lookup/route.ts` | route | Validation, rate limit, error mapping |
 | `app/page.tsx` + `components/SearchForm.tsx` | UI | Home search |
 | `app/tomb/[slug]/page.tsx` + `components/TombView.tsx` | UI | Slug decode, metadata, client fetch and states |
@@ -305,12 +305,13 @@ function deleteObject(url: string, deps?): Promise<void>;
 - **Credentials:** the SDK resolves them itself, in this order: an explicit `token`, then OIDC (`VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`), then `BLOB_READ_WRITE_TOKEN`. `env.blobConfigured()` is true when either OIDC pair or the token is set. We never read or pass `VERCEL_OIDC_TOKEN` ourselves, because the SDK refreshes it.
 - Returned Blob URLs are stored only in database rows and are never put in an API response.
 
-### Migrations (`scripts/db-migrate.ts`, `npm run db:migrate`)
+### Migrations (`scripts/db-migrate.mts`, `npm run db:migrate`)
 - Reads `DATABASE_URL` and lists `db/migrations/*.sql` sorted by filename.
 - Opens one `Client` from `@neondatabase/serverless` over WebSockets. Node ≥ 22 has a global `WebSocket`, so no `ws` package is needed. The WebSocket `Client` is used because a migration file holds several statements, including a `$$`-quoted function body, and the HTTP `neon()` path runs one statement at a time.
 - Creates `schema_migrations (filename text primary key, applied_at timestamptz not null default now())` if it's missing.
 - For each file not yet recorded: `BEGIN`, run the file text, `insert into schema_migrations (filename) values ($1)`, `COMMIT`. A failure triggers `ROLLBACK` and stops with a non-zero exit code.
-- Prints each applied or skipped file. Run with `node --env-file=.env.local --experimental-strip-types scripts/db-migrate.ts`, or via the `db:migrate` script.
+- Prints each applied or skipped file. `npm run db:migrate` runs `node --env-file-if-exists=.env.local scripts/db-migrate.mts`. Node 24 strips TypeScript types natively, so the script avoids syntax that needs transforming (such as parameter properties).
+- **Tests** use `@electric-sql/pglite` (Postgres compiled to WASM, a dev dependency) to run the real migration files and `hit_rate_limit` in-process. A fake client covers ordering, skipping and rollback.
 
 ### UI
 - **`app/layout.tsx`:**
@@ -394,7 +395,7 @@ These are beyond what the scaffold installs, so `tech.md` requires a reason for 
 - `@neondatabase/serverless`: Postgres on Neon (`neon()` over HTTP in the app, `Client` over WebSockets in the migration runner).
 - `@vercel/blob`: private Blob storage (`put`, `get`, `del`).
 - `server-only`: makes a client import of a server module fail the build.
-- Dev only: `vitest`, `fast-check`. Vite 8 resolves tsconfig paths natively, so no paths plugin is needed.
+- Dev only: `vitest`, `fast-check`, `@electric-sql/pglite` (runs the real SQL migrations and the `hit_rate_limit` function in tests without a network database). Vite 8 resolves tsconfig paths natively, so no paths plugin is needed.
 
 ### New env vars (added to `.env.example`)
 - `CDX_MAX_ROWS=10000`: row limit for the main CDX query.
@@ -420,7 +421,7 @@ These are beyond what the scaffold installs, so `tech.md` requires a reason for 
 | Deadline reached during snapshot checks | `lookup` | `died` = latest HTML capture; similarity `null` |
 | Neon or Blob down, or disabled in development (cache) | `wayback.ts` | Continue without cache, log warning |
 | Neon down, or disabled in development (rate limit) | `rate-limit.ts` | Fail open, log warning |
-| Migration file fails | `db-migrate.ts` | `ROLLBACK` that file, stop, exit 1 |
+| Migration file fails | `db-migrate.mts` | `ROLLBACK` that file, stop, exit 1 |
 | Unexpected exception | route | 500 `INTERNAL`, generic message, details logged server-side |
 
 ## Correctness properties

@@ -10,7 +10,7 @@ inclusion: always
 | Framework | Next.js App Router, TypeScript with `"strict": true` |
 | Styling | Tailwind CSS (v4, tokens via `@theme` in `app/globals.css`) |
 | Hosting | Vercel |
-| Database | Neon Postgres via `@neondatabase/serverless`: `neon()` over HTTP for app queries; `Client` over WebSockets only in `scripts/db-migrate.ts` |
+| Database | Neon Postgres via `@neondatabase/serverless`: `neon()` over HTTP for app queries; `Client` over WebSockets only in `scripts/db-migrate.mts` |
 | File storage | Vercel Blob, **private store**, via `@vercel/blob` (resurrected HTML, assets, cached Wayback bodies) |
 | HTML processing | cheerio |
 | Accessibility scoring | axe-core |
