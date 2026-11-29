@@ -291,3 +291,57 @@ export function normalizeUrl(input: string): NormalizeResult {
   if (out.length > MAX_URL_LENGTH) return fail("INVALID_URL", "That address is too long.");
   return { ok: true, url: out };
 }
+
+// ---------------------------------------------------------------------------
+// Slugs for /tomb/[slug] (Requirement 3)
+// ---------------------------------------------------------------------------
+
+const READABLE_HOST = /^[a-z0-9.-]+$/;
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const MAX_SLUG_LENGTH = 4096;
+
+function toBase64Url(ascii: string): string {
+  return btoa(ascii).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(text: string): string | null {
+  if (!BASE64URL.test(text)) return null;
+  const b64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  try {
+    return atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deterministic, reversible, route-segment-safe slug for a Normalized URL.
+ * Plain http root URLs use the host itself (`geocities.com`); everything else is
+ * `~` + base64url(url). The normalized URL is ASCII, so btoa/atob are safe.
+ */
+export function encodeSlug(normalizedUrl: string): string {
+  const u = new URL(normalizedUrl);
+  if (u.protocol === "http:" && u.pathname === "/" && u.search === "" && READABLE_HOST.test(u.hostname)) {
+    return u.hostname;
+  }
+  return `~${toBase64Url(normalizedUrl)}`;
+}
+
+/**
+ * Returns the Normalized URL for a slug, or null when the slug is invalid,
+ * tampered with, not in canonical form, or points at a blocked target.
+ */
+export function decodeSlug(slug: string): string | null {
+  if (slug === "" || slug.length > MAX_SLUG_LENGTH) return null;
+  let candidate: string | null;
+  if (slug.startsWith("~")) {
+    candidate = fromBase64Url(slug.slice(1));
+  } else {
+    candidate = READABLE_HOST.test(slug) ? `http://${slug}/` : null;
+  }
+  if (candidate === null) return null;
+  const r = normalizeUrl(candidate);
+  if (!r.ok || r.url !== candidate) return null;
+  // Reject non-canonical spellings (e.g. a base64 slug for a URL that has a readable form).
+  return encodeSlug(candidate) === slug ? candidate : null;
+}

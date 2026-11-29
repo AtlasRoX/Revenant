@@ -51,10 +51,10 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 5.4 Write property tests P1–P5 in `tests/lib/url.property.test.ts`, with the messy-input and blocked-IP generators. P5 covers every blocked IPv4 CIDR in 10 notations (dotted, decimal, hex, octal, short forms, IPv4-mapped, NAT64) plus the ULA, link-local, loopback and unspecified IPv6 ranges, over 1,000 runs.
   - _Requirements: 1.1–1.10, 2.1–2.6, 14.1_
 
-- [ ] 6. Slug (`lib/url.ts`)
-  - [ ] 6.1 Implement `encodeSlug` and `decodeSlug`.
-  - [ ] 6.2 Write unit tests: readable and encoded forms, tampered base64, a non-normalized decoded URL, a blocked host in the slug.
-  - [ ] 6.3 Write property test P6.
+- [x] 6. Slug (`lib/url.ts`)
+  - [x] 6.1 Implement `encodeSlug` and `decodeSlug`. `decodeSlug` also rejects non-canonical spellings: any slug that `encodeSlug` wouldn't produce for the decoded URL, such as a base64 slug for a URL that has a readable form.
+  - [x] 6.2 Write unit tests: readable and encoded forms, tampered base64, a non-normalized decoded URL, a blocked host in the slug.
+  - [x] 6.3 Write property test P6: the round trip on normalized messy inputs; plus `decodeSlug` never throws on arbitrary strings and only returns URLs that are normalized and allowed.
   - _Requirements: 3.1–3.4, 14.1_
 
 - [ ] 7. Deadline (`lib/deadline.ts`)

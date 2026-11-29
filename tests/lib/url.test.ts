@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { isBlockedHost, isBlockedIp, normalizeUrl, parseIPv6, type NormalizeResult } from "@/lib/url";
+import {
+  decodeSlug,
+  encodeSlug,
+  isBlockedHost,
+  isBlockedIp,
+  normalizeUrl,
+  parseIPv6,
+  type NormalizeResult,
+} from "@/lib/url";
 
 const ok = (r: NormalizeResult) => {
   if (!r.ok) throw new Error(`expected ok, got ${r.code}: ${r.message}`);
@@ -135,6 +143,42 @@ describe("parseIPv6", () => {
 
   it.each([":1", "1:::2", "1::2::3", "12345::", "1:2:3:4:5:6:7:8:9", "::1.2.3"])("rejects %s", (text) => {
     expect(parseIPv6(text)).toBeNull();
+  });
+});
+
+describe("slugs (Requirement 3)", () => {
+  const b64 = (s: string) => `~${btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+
+  it("uses the bare host for plain http root URLs", () => {
+    expect(encodeSlug("http://geocities.com/")).toBe("geocities.com");
+    expect(decodeSlug("geocities.com")).toBe("http://geocities.com/");
+    expect(encodeSlug("http://xn--bcher-kva.de/")).toBe("xn--bcher-kva.de");
+  });
+
+  it.each(["https://example.com/", "http://example.com/blog", "http://example.com/?page=2", "http://[2606:4700::1111]/"])(
+    "uses the encoded form for %s and round-trips",
+    (url) => {
+      const slug = encodeSlug(url);
+      expect(slug.startsWith("~")).toBe(true);
+      expect(slug).toMatch(/^[A-Za-z0-9._~-]+$/);
+      expect(decodeSlug(slug)).toBe(url);
+    },
+  );
+
+  it.each([
+    ["empty", ""],
+    ["tampered base64", "~%%%"],
+    ["not base64url", "~abc+/="],
+    ["garbage that decodes to non-URL", "~Zm9vYmFy"],
+    ["non-normalized URL", b64("http://Example.COM/#frag")],
+    ["blocked host (readable)", "localhost"],
+    ["blocked host (encoded)", b64("http://127.0.0.1/")],
+    ["uppercase readable slug", "Example.com"],
+    ["readable URL spelled in base64", b64("http://example.com/")],
+    ["path in readable slug", "example.com/admin"],
+    ["too long", `~${"A".repeat(5000)}`],
+  ])("rejects %s", (_label, slug) => {
+    expect(decodeSlug(slug)).toBeNull();
   });
 });
 

@@ -1,6 +1,14 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { BLOCKED_IPV4_CIDRS, isTrackingParam, normalizeUrl, parseIPv4, TRACKING_PARAMS } from "@/lib/url";
+import {
+  BLOCKED_IPV4_CIDRS,
+  decodeSlug,
+  encodeSlug,
+  isTrackingParam,
+  normalizeUrl,
+  parseIPv4,
+  TRACKING_PARAMS,
+} from "@/lib/url";
 
 const RUNS = { numRuns: 500 };
 
@@ -145,6 +153,31 @@ describe("normalizeUrl properties", () => {
         const names = [...new URL(r.url).searchParams.keys()];
         expect(names.some(isTrackingParam)).toBe(false);
         expect(names).toEqual(params.filter((p) => !p.tracking).map((p) => p.k));
+      }),
+      RUNS,
+    );
+  });
+
+  it("P6: decodeSlug(encodeSlug(u)) == u, and slugs are route-segment safe", () => {
+    fc.assert(
+      fc.property(messyInput, (input) => {
+        const r = normalizeUrl(input);
+        if (!r.ok) return;
+        const slug = encodeSlug(r.url);
+        expect(slug).toMatch(/^[A-Za-z0-9._~-]+$/);
+        expect(decodeSlug(slug)).toBe(r.url);
+      }),
+      RUNS,
+    );
+  });
+
+  it("P6: decodeSlug never throws and only returns normalized, allowed URLs", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.string().map((s) => `~${s}`), fc.base64String().map((s) => `~${s}`)), (slug) => {
+        const url = decodeSlug(slug);
+        if (url === null) return;
+        const r = normalizeUrl(url);
+        expect(r.ok && r.url === url).toBe(true);
       }),
       RUNS,
     );
