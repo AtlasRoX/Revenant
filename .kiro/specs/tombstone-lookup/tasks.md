@@ -159,9 +159,9 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ]* 15.3 Write property test P10 (generated Wayback outcome sequences on a fake clock).
   - _Requirements: 4.2, 7.1–7.4, 9.1, 9.4–9.8, 14.6_
 
-- [ ] 16. Rate limiting (`lib/rate-limit.ts`)
-  - [ ] 16.1 Implement `hitRateLimit(ip, bucket, limit)`: HMAC-SHA-256 of the IP with `RATE_LIMIT_SECRET`, ``sql`select * from hit_rate_limit(...)` ``, fail-open with a warning on error or when disabled.
-  - [ ] 16.2 Write unit tests with fake db deps: allowed, blocked with `retryAfter`, fail-open, the raw IP never sent as a parameter, and a stable hash for the same IP and secret.
+- [x] 16. Rate limiting (`lib/rate-limit.ts`)
+  - [x] 16.1 Implement `hitRateLimit(ip, bucket, limit)`: HMAC-SHA-256 of the IP with `RATE_LIMIT_SECRET`, ``sql`select * from hit_rate_limit(...)` ``, fail-open with a warning on error or when disabled.
+  - [x] 16.2 Write unit tests with fake db deps (and against the real `hit_rate_limit` in PGlite): allowed, blocked with `retryAfter`, fail-open, the raw IP never sent as a parameter, and a stable hash for the same IP and secret.
   - _Requirements: 9.3_
 
 - [ ] 17. Lookup API route (`app/api/lookup/route.ts`)
