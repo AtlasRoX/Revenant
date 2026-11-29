@@ -193,6 +193,27 @@
 
 **MCP servers used:** none. neon, vercel and playwright are still missing from this session's tools; the Vercel CLI and the Playwright library were used instead.
 
+## 2026-11-29: production deploy and famous graves
+
+**Production is public:** **https://revenant-five-kappa.vercel.app**. Plain HTTPS requests, no bypass and no login:
+
+| Request | Result |
+|---|---|
+| `/` | 200, home with famous graves |
+| `/tomb/geocities.com`, `/tomb/reader.google.com` | 200, tomb page |
+| `/tomb/localhost` | 404 |
+| `/api/lookup?url=geocities.com`, twice | 200 in 1.9 s, then 0.9 s, `archive: ok` |
+
+- `npm run test:a11y -- https://revenant-five-kappa.vercel.app`: **22/22 checks pass** logged out. Screenshots: `docs/screenshots/*-prod.png`.
+- Env vars added with `vercel env add` (values piped in, never printed), for Production and Preview: `RATE_LIMIT_SECRET` (fresh random, Secret), `NEXT_PUBLIC_APP_URL`, `CONTENT_ORIGIN`.
+- **Not done:** `CONTENT_ORIGIN` points at `revenant-relics.vercel.app`, which isn't attached to the project yet; it's needed once `/r/*` exists. The preview checks weren't repeated: `VERCEL_AUTOMATION_BYPASS_SECRET` isn't in `.env.local`, and production now covers the same checks without protection.
+
+**Famous graves** (`lib/famous-graves.ts`, `components/FamousGraves.tsx`)
+- Six one-click tombstone links on the home page: Google Reader, GeoCities, Google+, Megaupload, Path, AltaVista.
+- Each has its name, address, years of service and a one-line epitaph.
+- Before adding them, one `fastLatest` CDX request per site confirmed the Archive has HTML captures of each address. `google.com/reader` has none, so the card uses `reader.google.com`.
+- Tests: every address normalizes, and its slug decodes back to the same URL. In the browser, each card is a single link, all six are reachable by keyboard with a visible focus ring, and axe passes.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections

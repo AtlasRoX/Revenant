@@ -16,7 +16,9 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 const base = (process.argv[2] ?? "http://localhost:3120").replace(/\/+$/, "");
-const label = new URL(base).hostname === "localhost" ? "local" : "preview";
+const host = new URL(base).hostname;
+// localhost → local; per-deployment URLs (…-<team>-projects.vercel.app) → preview; anything else → prod.
+const label = host === "localhost" ? "local" : host.endsWith("-projects.vercel.app") ? "preview" : "prod";
 const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
 const SHOTS = "docs/screenshots";
 const FOCUS_COLOR = "rgb(124, 245, 196)"; // --color-ectoplasm
