@@ -55,6 +55,10 @@ Build it from `REVENANT_REPO_URL` (default `https://github.com/AtlasRoX/Revenant
 - Exponential backoff with jitter: base 2s, ×2 each attempt, max 4 attempts, cap 30s.
 - Honor `Retry-After` when present, even if longer than the backoff.
 - Requests made while a user waits (e.g. the tombstone lookup) retry at most once and never wait past the caller's deadline. They fall back to cache instead.
+- **No single wait inside one call is longer than 30 s**, with or without a deadline, because serverless functions get killed. If the Archive's `Retry-After` is longer than 30 s, or longer than the deadline allows, stop retrying:
+  - If there's a stale cache entry, return it as `stale`.
+  - Otherwise throw `RetryLaterError { retryAfterMs }`, a subclass of `ArchiveUnavailableError`. A job runner pauses the job, writes a plain message to the SeanceLog, and resumes after `retryAfterMs`. It never sleeps in-process.
+- Bodies are read as a stream with a byte cap (`lib/stream.ts`, 25 MB for the Archive). Chunked responses have no `Content-Length`, so a size check after a full read is too late.
 - After 3 consecutive failures in a job, pause the job, write a plain message to the SeanceLog, and let the next step resume later. Do not keep firing requests.
 
 ## Tests

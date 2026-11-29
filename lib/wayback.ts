@@ -9,6 +9,7 @@ import type { Deadline } from "./deadline";
 import { env } from "./env";
 import { mergeCaptures, parseCdxBody, type Capture } from "./cdx";
 import { getObject, putObject, vercelBlob, type BlobClient } from "./storage";
+import { BodyTooLargeError, declaredTooLarge, readLimited } from "./stream";
 import { cdxQueryUrl, rawCaptureUrl } from "./url";
 
 /**
@@ -50,6 +51,24 @@ export class ArchiveUnavailableError extends Error {
     this.name = "ArchiveUnavailableError";
   }
 }
+
+/**
+ * The Archive asked us to come back later (Retry-After) for longer than we may
+ * wait: more than MAX_WAIT_MS, or past the caller's deadline. A job runner
+ * pauses the job and resumes after `retryAfterMs`; a lookup treats it like any
+ * other ArchiveUnavailableError (it is a subclass).
+ */
+export class RetryLaterError extends ArchiveUnavailableError {
+  readonly retryAfterMs: number;
+  constructor(retryAfterMs: number, options?: { cause?: unknown }) {
+    super(`The Internet Archive asked us to retry in ${Math.ceil(retryAfterMs / 1000)} s`, options);
+    this.name = "RetryLaterError";
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** Longest single wait inside one call, deadline or not (serverless functions get killed). */
+export const MAX_WAIT_MS = 30_000;
 
 // ---------------------------------------------------------------------------
 // Cache store (Neon row + private Blob body)
@@ -182,6 +201,8 @@ export interface WaybackDeps {
   random?: () => number;
   userAgent?: string;
   warn?: (message: string, err?: unknown) => void;
+  /** Defaults to MAX_BODY_BYTES. */
+  maxBodyBytes?: number;
 }
 
 export function assertArchiveUrl(url: string): URL {
@@ -218,6 +239,8 @@ interface Attempt {
 }
 
 class RetryableError extends Error {}
+/** Failures that another attempt can't fix: off-Archive redirect, oversized body, redirect loop. */
+class NonRetryableError extends Error {}
 
 async function fetchFollowingRedirects(
   url: string,
@@ -225,6 +248,7 @@ async function fetchFollowingRedirects(
   signal: AbortSignal,
   userAgent: string,
   now: number,
+  maxBodyBytes: number,
 ): Promise<Attempt> {
   let current = url;
   for (let hop = 0; ; hop++) {
@@ -238,19 +262,28 @@ async function fetchFollowingRedirects(
     const location = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel().catch(() => {});
-      if (hop >= MAX_REDIRECTS) throw new Error("too many Archive redirects");
+      if (hop >= MAX_REDIRECTS) throw new NonRetryableError("too many Archive redirects");
       const next = new URL(location, current).toString();
-      assertArchiveUrl(next); // never follow a redirect off the Archive
+      try {
+        assertArchiveUrl(next); // never follow a redirect off the Archive
+      } catch (err) {
+        throw new NonRetryableError(err instanceof Error ? err.message : String(err));
+      }
       current = next;
       continue;
     }
-    const declared = Number(res.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    if (declaredTooLarge(res.headers, maxBodyBytes)) {
       await res.body?.cancel().catch(() => {});
-      throw new Error("Archive response too large");
+      throw new NonRetryableError("Archive response too large");
     }
-    const body = new Uint8Array(await res.arrayBuffer());
-    if (body.byteLength > MAX_BODY_BYTES) throw new Error("Archive response too large");
+    let body: Uint8Array;
+    try {
+      // Stream with a byte cap: chunked responses carry no Content-Length.
+      body = await readLimited(res.body, maxBodyBytes);
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) throw new NonRetryableError("Archive response too large");
+      throw err;
+    }
     return {
       status: res.status,
       finalUrl: current,
@@ -281,6 +314,7 @@ export async function waybackGet(url: string, opts: WaybackOptions, deps: Waybac
   const schedule = deps.schedule ?? scheduleAfterResponse;
   const userAgent = deps.userAgent ?? env.config().userAgent;
   const maxAttempts = Math.max(1, opts.maxAttempts ?? 4);
+  const maxBodyBytes = deps.maxBodyBytes ?? MAX_BODY_BYTES;
   const deadline = opts.deadline;
 
   let cache: CacheStore | null;
@@ -306,6 +340,7 @@ export async function waybackGet(url: string, opts: WaybackOptions, deps: Waybac
   }
 
   let lastError: unknown;
+  let retryLaterMs: number | null = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (deadline && !deadline.canFit(MIN_REQUEST_MS)) break;
     const timeout = deadline ? Math.min(MAX_REQUEST_MS, deadline.remaining()) : MAX_REQUEST_MS;
@@ -316,12 +351,12 @@ export async function waybackGet(url: string, opts: WaybackOptions, deps: Waybac
     try {
       result = await limiter(async () => {
         if (deadline?.signal.aborted) throw new Error("deadline reached while queued");
-        return fetchFollowingRedirects(url, doFetch, signal, userAgent, now());
+        return fetchFollowingRedirects(url, doFetch, signal, userAgent, now(), maxBodyBytes);
       });
     } catch (err) {
-      if (err instanceof Error && /not an Internet Archive URL|too large|too many Archive redirects/.test(err.message)) {
+      if (err instanceof NonRetryableError) {
         lastError = err;
-        break; // not worth retrying
+        break; // another attempt can't fix it
       }
       lastError = new RetryableError(err instanceof Error ? err.message : String(err), { cause: err });
     }
@@ -344,8 +379,17 @@ export async function waybackGet(url: string, opts: WaybackOptions, deps: Waybac
       retryAfterMs = result.retryAfterMs;
     }
 
+    if (retryAfterMs !== null) {
+      // Retry-After is the Archive's explicit request; never wait longer than
+      // MAX_WAIT_MS or past the deadline. Tell the caller when to come back instead.
+      const tooLong = retryAfterMs > MAX_WAIT_MS || (deadline !== undefined && !deadline.canFit(retryAfterMs + MIN_REQUEST_MS));
+      if (tooLong || attempt === maxAttempts - 1) {
+        retryLaterMs = retryAfterMs;
+        break;
+      }
+    }
     if (attempt === maxAttempts - 1) break;
-    const wait = retryAfterMs ?? backoffMs(attempt, random);
+    const wait = Math.min(MAX_WAIT_MS, retryAfterMs ?? backoffMs(attempt, random));
     if (deadline && !deadline.canFit(wait + MIN_REQUEST_MS)) break;
     try {
       await sleep(wait, deadline?.signal);
@@ -357,6 +401,7 @@ export async function waybackGet(url: string, opts: WaybackOptions, deps: Waybac
   if (cached) {
     return { status: cached.status, finalUrl: cached.finalUrl, contentType: cached.contentType, body: cached.body, source: "stale" };
   }
+  if (retryLaterMs !== null) throw new RetryLaterError(retryLaterMs, { cause: lastError });
   throw new ArchiveUnavailableError("The Internet Archive isn't responding", { cause: lastError });
 }
 

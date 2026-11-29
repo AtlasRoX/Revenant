@@ -4,6 +4,7 @@ import { promises as dns, type LookupAddress } from "node:dns";
 import type { LookupFunction } from "node:net";
 import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
 import { env } from "./env";
+import { BodyTooLargeError, declaredTooLarge, readLimited } from "./stream";
 import { checkFetchTarget, isBlockedIp } from "./url";
 
 /**
@@ -134,6 +135,7 @@ function errorCodes(err: unknown): string[] {
 
 export function mapFetchError(err: unknown, signal?: AbortSignal): SafeFetchError {
   if (err instanceof SafeFetchError) return err;
+  if (err instanceof BodyTooLargeError) return new SafeFetchError("TOO_LARGE", err.message, { cause: err });
   const codes = errorCodes(err);
   const has = (test: (c: string) => boolean) => codes.some(test);
   let code: SafeFetchErrorCode = "NETWORK_ERROR";
@@ -162,30 +164,6 @@ export interface SafeFetchDeps {
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-
-async function readLimited(body: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<Uint8Array> {
-  if (!body) return new Uint8Array(0);
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {});
-      throw new SafeFetchError("TOO_LARGE", `response is larger than ${maxBytes} bytes`);
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
-}
 
 function targetError(code: "INVALID_URL" | "UNSUPPORTED_SCHEME" | "BLOCKED_TARGET", message: string): SafeFetchError {
   return new SafeFetchError(code === "BLOCKED_TARGET" ? "BLOCKED_TARGET" : "INVALID_URL", message);
@@ -237,8 +215,7 @@ export async function safeFetch(url: string, opts: SafeFetchOptions = {}, deps: 
       continue;
     }
 
-    const declared = Number(res.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > maxBytes) {
+    if (declaredTooLarge(res.headers as unknown as Headers, maxBytes)) {
       await res.body?.cancel().catch(() => {});
       throw new SafeFetchError("TOO_LARGE", `response is larger than ${maxBytes} bytes`);
     }

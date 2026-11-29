@@ -9,7 +9,9 @@ import {
   createLimiter,
   getCaptures,
   getRawCapture,
+  MAX_BODY_BYTES,
   parseRetryAfter,
+  RetryLaterError,
   SEVEN_DAYS_MS,
   waybackGet,
   type CacheEntry,
@@ -232,6 +234,47 @@ describe("waybackGet: retries", () => {
     expect(h.calls).toHaveLength(1);
   });
 
+  it("throws RetryLaterError for a Retry-After over 30 s with no deadline, without sleeping", async () => {
+    const h = harness({ routes: () => new Response("", { status: 429, headers: { "retry-after": "3600" } }) });
+    const err = await waybackGet(CDX, { ttl: "7d" }, h.deps).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RetryLaterError);
+    expect(err).toBeInstanceOf(ArchiveUnavailableError); // lookups keep treating it as "unavailable"
+    expect((err as RetryLaterError).retryAfterMs).toBe(3_600_000);
+    expect(h.sleeps).toEqual([]);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("returns stale cache instead of RetryLaterError when one exists", async () => {
+    const h = harness({ cache: [entry(CDX, new Date(0), "stale copy")], routes: () => new Response("", { status: 429, headers: { "retry-after": "3600" } }) });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.source).toBe("stale");
+    expect(h.sleeps).toEqual([]);
+  });
+
+  it("throws RetryLaterError when a Retry-After would cross the deadline", async () => {
+    const h = harness({ routes: () => new Response("", { status: 503, headers: { "retry-after": "10" } }) });
+    const deadline = createDeadline(8_000, { now: h.now, setTimer: () => ({ clear() {} }) });
+    const err = await waybackGet(CDX, { ttl: "7d", deadline }, h.deps).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RetryLaterError);
+    expect((err as RetryLaterError).retryAfterMs).toBe(10_000);
+  });
+
+  it("reports the Retry-After of the final attempt so a job knows when to resume", async () => {
+    const h = harness({ routes: () => new Response("", { status: 429, headers: { "retry-after": "20" } }) });
+    const err = await waybackGet(CDX, { ttl: "7d", maxAttempts: 1 }, h.deps).catch((e: unknown) => e);
+    expect((err as RetryLaterError).retryAfterMs).toBe(20_000);
+  });
+
+  it("never sleeps longer than 30 s, whatever the attempt count", async () => {
+    const h = harness({ routes: () => new Response("", { status: 503 }) });
+    await expect(waybackGet(CDX, { ttl: "7d", maxAttempts: 8 }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(h.sleeps.length).toBe(7);
+    expect(Math.max(...h.sleeps)).toBeLessThanOrEqual(30_000);
+  });
+
   it("does not start a request when the deadline can't fit one", async () => {
     const stale = entry(CDX, new Date(0));
     const h = harness({ cache: [stale] });
@@ -265,6 +308,35 @@ describe("waybackGet: hosts, redirects, headers", () => {
     const h = harness({ routes: () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } }) });
     await expect(waybackGet(CDX, { ttl: "7d" }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
     expect(h.calls.map((c) => c.url)).toEqual([CDX]);
+  });
+
+  it("cuts off a chunked body over MAX_BODY_BYTES that has no Content-Length, without retrying", async () => {
+    const CHUNK = new Uint8Array(1024 * 1024); // reused: the test holds references, not copies
+    let pulled = 0;
+    let cancelled = false;
+    const endless = () =>
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += CHUNK.byteLength;
+          controller.enqueue(CHUNK);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+    const h = harness({ routes: () => new Response(endless(), { headers: { "content-type": "image/png" } }) });
+    await expect(waybackGet(CDX, { ttl: "forever" }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeGreaterThan(MAX_BODY_BYTES);
+    expect(pulled).toBeLessThanOrEqual(MAX_BODY_BYTES + 3 * CHUNK.byteLength);
+    expect(h.calls).toHaveLength(1);
+    expect(h.scheduled).toHaveLength(0);
+  });
+
+  it("rejects a declared Content-Length over the cap before reading", async () => {
+    const h = harness({ routes: () => new Response("tiny", { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }) });
+    await expect(waybackGet(CDX, { ttl: "7d" }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(h.calls).toHaveLength(1);
   });
 
   it("sends the descriptive Revenant User-Agent", async () => {
