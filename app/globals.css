@@ -19,6 +19,19 @@
   --color-candle: #f5b451;
   --color-blood: #ff6b6b;
   --color-spirit: #b79cff;
+
+  /* Séance log lines fade up into place (300 ms enter, design-system.md). */
+  --animate-seance-in: seance-in 300ms ease-out both;
+  @keyframes seance-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 /* Font families come from next/font CSS variables set on <html> in app/layout.tsx. */

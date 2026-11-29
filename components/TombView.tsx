@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useReducer, useState } from "react";
 import type { LookupResult } from "@/lib/lookup";
 import { encodeSlug, normalizeUrl } from "@/lib/url";
+import { LookupSeance } from "./LookupSeance";
 import { Timeline } from "./Timeline";
 import { Tombstone, TombstonePlaceholder } from "./Tombstone";
 import { announcement, errorView, failureFrom, initialTombState, readyView, tombReducer, type TombState } from "./tomb-view-state";
@@ -49,9 +50,7 @@ function Body({ state, host, url, onRetry }: { state: TombState; host: string; u
     return (
       <>
         <TombstonePlaceholder host={host} />
-        <p aria-hidden="true" className="mt-6 text-center text-mist">
-          Searching the archive…
-        </p>
+        <LookupSeance />
       </>
     );
   }
