@@ -136,9 +136,9 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 13.3 Write **classification-order tests**: a parked page returning 404 is Parked; a parked page returning 200 is Parked, not Possessed; a private-resolving host is Buried even when a snapshot exists.
   - _Requirements: 5.1–5.7, 14.2_
 
-- [ ] 14. Live checker (`lib/status.ts`)
-  - [ ] 14.1 Implement `checkLive`: run `safeFetch` and `resolveNs(registrableDomain(host))` concurrently (`tldts.getDomain`, `Resolver({ timeout: 3000, tries: 1 })`, `[]` on failure) and build a `LiveObservation`. Too many redirects becomes a synthetic 310.
-  - [ ] 14.2 Write unit tests with fake `safeFetch` and resolver: HTML response, non-HTML response, each error code, `www.foo.co.uk` querying `foo.co.uk`, and a resolver failure giving `[]`.
+- [x] 14. Live checker (`lib/status.ts`)
+  - [x] 14.1 Implement `checkLive`: run `safeFetch` and `resolveNs(registrableDomain(host))` concurrently (`tldts.getDomain`, `Resolver({ timeout: 3000, tries: 1 })`, `[]` on failure) and build a `LiveObservation`. Too many redirects becomes a synthetic 310.
+  - [x] 14.2 Write unit tests with fake `safeFetch` and resolver: HTML response, non-HTML response, each error code, `www.foo.co.uk` querying `foo.co.uk`, and a resolver failure giving `[]`.
   - [ ]* 14.3 If the registrable domain has no nameserver answer, walk parent domains, with tests.
   - _Requirements: 4.1–4.3, 5.1, 5.2_
 
