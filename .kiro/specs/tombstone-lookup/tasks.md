@@ -125,15 +125,15 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ]* 12.4 Add a windows-1252 live-page fixture and a test for decoding it.
   - _Requirements: 5.2, 5.5, 14.2_
 
-- [ ] 13. Status classification (`lib/classify.ts`, pure)
-  - [ ] 13.1 Implement `classify(obs, snapshotText, threshold)` with the rules of Requirement 5 in order and the fixed reason templates.
-  - [ ] 13.2 Write one unit test per rule:
+- [x] 13. Status classification (`lib/classify.ts`, pure)
+  - [x] 13.1 Implement `classify(obs, snapshotText, threshold)` with the rules of Requirement 5 in order and the fixed reason templates. Two cases the requirements didn't name: a body over the 5 MB cap counts as Alive (the site answered; similarity `null`), and a redirect to an invalid address counts as Dead.
+  - [x] 13.2 Write one unit test per rule:
     - DNS failure, connection refused, connection reset, TLS failure, timeout and a private-resolving host all give Buried.
     - Parked by nameserver, by host and by text.
     - 404, 410 and 5xx give Dead; 403 and too many redirects give Dead with the code in the reason.
     - Alive above the threshold; Possessed below it.
     - No snapshot, non-HTML content or no snapshot text gives Alive with similarity `null`.
-  - [ ] 13.3 Write **classification-order tests**: a parked page returning 404 is Parked; a parked page returning 200 is Parked, not Possessed; a private-resolving host is Buried even when a snapshot exists.
+  - [x] 13.3 Write **classification-order tests**: a parked page returning 404 is Parked; a parked page returning 200 is Parked, not Possessed; a private-resolving host is Buried even when a snapshot exists.
   - _Requirements: 5.1–5.7, 14.2_
 
 - [ ] 14. Live checker (`lib/status.ts`)
