@@ -142,14 +142,14 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ]* 14.3 If the registrable domain has no nameserver answer, walk parent domains, with tests.
   - _Requirements: 4.1–4.3, 5.1, 5.2_
 
-- [ ] 15. Lookup orchestration (`lib/lookup.ts`)
-  - [ ] 15.1 Implement `lookup`:
+- [x] 15. Lookup orchestration (`lib/lookup.ts`)
+  - [x] 15.1 Implement `lookup`. A URL with only non-HTML captures (e.g. a PDF) is dated from its newest capture of any type:
     - Create the deadline, then run the live check and `getCaptures` with `allSettled`. Wayback calls use `maxAttempts: 2`.
     - Map the outcome to the `archive` state.
     - Compute the life span.
     - Search for the Last Good Snapshot: at most 2 captures, one at a time, deadline-aware, falling back to the latest HTML capture.
     - Classify, then assemble the `LookupResult`.
-  - [ ] 15.2 Write unit tests with fakes:
+  - [x] 15.2 Write unit tests with fakes:
     - Full result shape.
     - `archive` is `"ok"`, `"stale"` and `"unavailable"` in the matching cases; with `"unavailable"` the history fields are null and the live status is present.
     - No captures with `"ok"`.
