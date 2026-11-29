@@ -17,8 +17,9 @@ export default defineConfig({
     // Four files start an in-process Postgres (PGlite, WASM). Compiling it in many
     // workers at once exhausted the Windows commit limit (V8 "Fatal process out of
     // memory: Zone", exit 0x80000003). Each file shares one instance (closed in
-    // setupFiles) and at most 2 workers run at a time.
+    // setupFiles), and files run one at a time: with ~3 GB of free commit memory,
+    // even 2 concurrent PGlite compilations crashed. Correctness over speed.
     setupFiles: ["tests/setup/pglite-cleanup.ts"],
-    maxWorkers: 2,
+    maxWorkers: 1,
   },
 });

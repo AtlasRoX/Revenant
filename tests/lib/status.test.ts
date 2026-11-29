@@ -53,6 +53,7 @@ describe("checkLive", () => {
     expect(obs).toEqual({
       kind: "response",
       status: 200,
+      requestedUrl: "http://example.com/",
       finalUrl: "http://example.com/",
       contentType: "text/html; charset=utf-8",
       text: "hi garden club",
@@ -102,7 +103,7 @@ describe("checkLive", () => {
       },
       resolveNs: ns(["ns1.bodis.com"]),
     });
-    expect(obs).toEqual({ kind: "response", status: TOO_MANY_REDIRECTS_STATUS, finalUrl: "http://example.com/", contentType: null, text: null, nameservers: ["ns1.bodis.com"] });
+    expect(obs).toEqual({ kind: "response", status: TOO_MANY_REDIRECTS_STATUS, requestedUrl: "http://example.com/", finalUrl: "http://example.com/", contentType: null, text: null, nameservers: ["ns1.bodis.com"] });
   });
 
   it("maps unexpected errors to NETWORK_ERROR", async () => {

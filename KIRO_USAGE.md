@@ -83,6 +83,29 @@
 **MCP servers used**
 - none. The neon and vercel MCP tools weren't available in this session, so task 4.5 and the preview deploy are still open.
 
+## 2026-11-29: lookup speed investigation and Possessed reasons
+
+**Timing `geocities.com`, cold** (no cache; Revenant User-Agent; requests spaced ≥ 2 s apart)
+
+| Measurement | Time | Rows |
+|---|---|---|
+| Full `GET /api/lookup` on `next dev` (first run, route compiling) | 19.0 s | — |
+| Full `GET /api/lookup`, route pre-compiled (`scripts/time-lookup.ps1`) | 13.9 s | — |
+| CDX, `collapse=digest` (current) | 9.2 s | 1,641 |
+| CDX, `collapse=timestamp:8&collapse=digest` | 9.4 s | 1,666 |
+| CDX, `collapse=timestamp:8` only | 11.5 s | 1,029 |
+| `id_` fetch of the Last Good Snapshot (`20190613084634`) | 4.2 s | 198 bytes |
+
+- **Finding:** the CDX time is the Archive scanning its index for the URL, not the size of what it sends back. Collapsing to one capture per day didn't make the query faster (9.4 s and 11.5 s versus 9.2 s), so the query was not changed. Counts stay "distinct captures per year".
+- **Where the 14 s goes:** about 9 s of CDX, running alongside the live check, then about 4 s for the snapshot fetch, one after the other. The snapshot fetch is the part that could still overlap with CDX (see the open question in the summary).
+- **geocities.com:** it really does redirect to `https://www.yahoo.com/` (301), and that page has about 11,000 characters of text, so the text isn't blank. The 0% comes from the archived 2019 page being a 198-byte stub. The reason now reads "Now redirects to www.yahoo.com".
+
+**Classification changes** (requirements 5.8 and 5.9)
+- A Possessed site whose final URL is on another registrable domain gets the reason "Now redirects to {host}". A moved site that still matches the archive is Alive, "Moved to {host} and matches…".
+- A page with no readable text gets similarity `null` and says so, never "0% similar".
+
+**Test runner:** `maxWorkers: 1`. Two concurrent in-process Postgres (PGlite) compilations exceeded this machine's free commit memory of about 3 GB. Full suite: 448 tests in 28 s.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections

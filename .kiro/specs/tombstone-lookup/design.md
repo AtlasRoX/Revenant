@@ -212,7 +212,9 @@ type SiteStatus = "alive" | "dead" | "buried" | "parked" | "possessed";
 interface Classification { status: SiteStatus; reason: string; similarity: number | null }
 function classify(obs: LiveObservation, snapshotText: string | null, threshold: number): Classification;
 ```
-This is a pure function that applies the rules of Requirement 5 in order. The `reason` strings are fixed templates, for example "Domain not found", "Connection refused", "Resolves to a private address", "HTTP 404", "Parked by sedoparking.com", "Content differs from the last archived version: 8% similar".
+This is a pure function that applies the rules of Requirement 5 in order. The `reason` strings are fixed templates, for example "Domain not found", "Connection refused", "Resolves to a private address", "HTTP 404", "Parked by sedoparking.com", "Content differs from the last archived version: 8% similar", "Now redirects to www.yahoo.com".
+- `LiveObservation` carries `requestedUrl` as well as `finalUrl`. `isCrossSite` (`lib/domain.ts`, tldts) compares their registrable domains, so `www.` and `http → https` hops don't count as a move.
+- An HTML page with no tokens is Alive with similarity `null` (Requirement 5.9), never "0% similar".
 
 ### CDX parsing and life span (`lib/cdx.ts`)
 ```ts

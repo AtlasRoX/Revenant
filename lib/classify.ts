@@ -1,3 +1,5 @@
+import { isCrossSite } from "./domain";
+import { tokenize } from "./html-text";
 import { isParkingHost, isParkingNs, isParkingText } from "./parking";
 import type { SafeFetchErrorCode } from "./safe-fetch";
 import { similarity } from "./similarity";
@@ -14,6 +16,9 @@ export type LiveObservation =
   | {
       kind: "response";
       status: number;
+      /** The Normalized URL that was fetched. */
+      requestedUrl: string;
+      /** Where the redirects ended. */
       finalUrl: string;
       contentType: string | null;
       /** Visible text, or null when the response isn't HTML/text. */
@@ -70,17 +75,28 @@ export function classify(obs: LiveObservation, snapshotText: string | null, thre
   if (obs.status === 410) return { status: "dead", reason: "HTTP 410 (gone)", similarity: null };
   if (obs.status < 200 || obs.status >= 300) return { status: "dead", reason: `HTTP ${obs.status}`, similarity: null };
 
+  // A redirect to another site (e.g. geocities.com → www.yahoo.com) is named in the reason.
+  const movedTo = isCrossSite(obs.requestedUrl, obs.finalUrl) ? finalHost : null;
+  const online = movedTo ? `Online at ${movedTo}` : "Online";
+
   // 5.6 2xx with nothing to compare: Alive.
-  if (obs.text === null) return { status: "alive", reason: `Online (HTTP ${obs.status})`, similarity: null };
+  if (obs.text === null) return { status: "alive", reason: `${online} (HTTP ${obs.status})`, similarity: null };
+  // 5.9 A page with no readable text (script-only, consent wall) can't be compared.
+  if (tokenize(obs.text).length === 0) {
+    return { status: "alive", reason: `${online}, but the page has no readable text to compare`, similarity: null };
+  }
   if (snapshotText === null) {
-    return { status: "alive", reason: "Online; no archived version to compare with", similarity: null };
+    return { status: "alive", reason: `${online}; no archived version to compare with`, similarity: null };
   }
 
   // 5.5 Compare with the Last Good Snapshot.
   const sim = similarity(obs.text, snapshotText);
-  if (sim === null) return { status: "alive", reason: `Online (HTTP ${obs.status})`, similarity: null };
+  if (sim === null) return { status: "alive", reason: `${online} (HTTP ${obs.status})`, similarity: null };
   if (sim >= threshold) {
-    return { status: "alive", reason: `Online and matches the last archived version (${percent(sim)} similar)`, similarity: sim };
+    const where = movedTo ? `Moved to ${movedTo} and matches` : "Online and matches";
+    return { status: "alive", reason: `${where} the last archived version (${percent(sim)} similar)`, similarity: sim };
   }
+  // 5.8 Possessed: say where it redirects when another site took over.
+  if (movedTo) return { status: "possessed", reason: `Now redirects to ${movedTo}`, similarity: sim };
   return { status: "possessed", reason: `Content differs from the last archived version: ${percent(sim)} similar`, similarity: sim };
 }

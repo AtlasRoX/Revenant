@@ -68,6 +68,8 @@ Rules are evaluated in this order; the first match wins.
 5. WHEN the final response is 2xx HTML and a Last Good Snapshot exists, THE Live Checker SHALL compute the Similarity, and SHALL classify the site as **Alive** if Similarity ≥ `POSSESSED_THRESHOLD` and as **Possessed** otherwise.
 6. IF the final response is 2xx and there is no Last Good Snapshot, the response is not HTML, or the snapshot could not be fetched, THEN THE Live Checker SHALL classify the site as **Alive** with Similarity `null`.
 7. THE Live Checker SHALL return a short plain-language reason with every status (e.g. "HTTP 404", "Domain not found", "Content differs from the last archived version: 8% similar").
+8. WHEN the site is classified as Possessed AND the final URL is on a different registrable domain than the Normalized URL, THE Live Checker SHALL give the reason "Now redirects to {final host}" (e.g. geocities.com → "Now redirects to www.yahoo.com"). An Alive site that moved name the new host the same way ("Moved to {final host} and matches…").
+9. IF a 2xx HTML page has no readable text (no tokens, e.g. a script-only page or an empty consent wall), THEN THE Live Checker SHALL classify it as Alive with Similarity `null` and the reason "…the page has no readable text to compare", rather than reporting 0% similarity.
 
 ## Requirement 6: Capture history
 **User story:** As a user, I want to see when the Archive captured the site.

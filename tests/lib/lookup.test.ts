@@ -75,9 +75,9 @@ describe("lookup: full result", () => {
   });
 
   it("compares a live 200 page with the Last Good Snapshot", async () => {
-    const alive = await lookup(URL_, deps({ checkLive: async () => ({ kind: "response", status: 200, finalUrl: URL_, contentType: "text/html", text: visibleText(NORMAL), nameservers: [] }) }));
+    const alive = await lookup(URL_, deps({ checkLive: async () => ({ kind: "response", status: 200, requestedUrl: URL_, finalUrl: URL_, contentType: "text/html", text: visibleText(NORMAL), nameservers: [] }) }));
     expect(alive).toMatchObject({ status: "alive", similarity: 1 });
-    const possessed = await lookup(URL_, deps({ checkLive: async () => ({ kind: "response", status: 200, finalUrl: URL_, contentType: "text/html", text: visibleText(read("live/possessed.html")), nameservers: [] }) }));
+    const possessed = await lookup(URL_, deps({ checkLive: async () => ({ kind: "response", status: 200, requestedUrl: URL_, finalUrl: URL_, contentType: "text/html", text: visibleText(read("live/possessed.html")), nameservers: [] }) }));
     expect(possessed.status).toBe("possessed");
   });
 

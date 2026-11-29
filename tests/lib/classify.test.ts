@@ -11,6 +11,7 @@ const T = 0.25;
 const res = (over: Partial<Extract<LiveObservation, { kind: "response" }>> = {}): LiveObservation => ({
   kind: "response",
   status: 200,
+  requestedUrl: "http://example-dead-site.com/",
   finalUrl: "http://example-dead-site.com/",
   contentType: "text/html",
   text: ORIGINAL,
@@ -99,13 +100,51 @@ describe("rules 5.5 and 5.6: alive or possessed", () => {
   it.each([
     ["no Last Good Snapshot", res(), null, "Online; no archived version to compare with"],
     ["non-HTML response", res({ text: null, contentType: "application/pdf" }), ORIGINAL, "Online (HTTP 200)"],
-    ["nothing to tokenise on either side", res({ text: "a an" }), "to be", "Online (HTTP 200)"],
+    ["nothing to tokenise on either side", res({ text: "a an" }), "to be", "Online, but the page has no readable text to compare"],
   ])("alive with similarity null for %s", (_label, obs, snapshot, reason) => {
     expect(classify(obs, snapshot, T)).toEqual({ status: "alive", reason, similarity: null });
   });
 
   it("a page too large to read is still alive", () => {
     expect(classify(err("TOO_LARGE"), ORIGINAL, T).status).toBe("alive");
+  });
+});
+
+describe("redirects to another site and pages without text", () => {
+  const POSSESSED_TEXT = page("live/possessed.html");
+
+  it("names the new host when a possessed domain redirects to another site (geocities.com → www.yahoo.com)", () => {
+    const c = classify(res({ requestedUrl: "http://geocities.com/", finalUrl: "https://www.yahoo.com/", text: POSSESSED_TEXT }), ORIGINAL, T);
+    expect(c.status).toBe("possessed");
+    expect(c.reason).toBe("Now redirects to www.yahoo.com");
+    expect(c.similarity).toBeLessThan(T);
+  });
+
+  it("keeps the similarity reason for a same-site redirect (www, https)", () => {
+    const c = classify(res({ requestedUrl: "http://example-dead-site.com/", finalUrl: "https://www.example-dead-site.com/home", text: POSSESSED_TEXT }), ORIGINAL, T);
+    expect(c.reason).toMatch(/^Content differs from the last archived version/);
+  });
+
+  it("treats a.co.uk → b.co.uk as cross-site, but www.a.co.uk → a.co.uk as the same site", () => {
+    expect(classify(res({ requestedUrl: "http://a.co.uk/", finalUrl: "http://b.co.uk/", text: POSSESSED_TEXT }), ORIGINAL, T).reason).toBe("Now redirects to b.co.uk");
+    expect(classify(res({ requestedUrl: "http://www.a.co.uk/", finalUrl: "http://a.co.uk/", text: POSSESSED_TEXT }), ORIGINAL, T).reason).toMatch(/^Content differs/);
+  });
+
+  it("a moved site that still matches is alive and says where it lives now", () => {
+    const c = classify(res({ requestedUrl: "http://old-club.org/", finalUrl: "https://midnightgarden.club/", text: ORIGINAL }), ORIGINAL, T);
+    expect(c).toMatchObject({ status: "alive", similarity: 1 });
+    expect(c.reason).toBe("Moved to midnightgarden.club and matches the last archived version (100% similar)");
+  });
+
+  it.each(["", "   ", "© — ✓ … 12", "a an to of"])("a page with no readable text (%j) gets similarity null, not 0%%", (text) => {
+    const c = classify(res({ text }), ORIGINAL, T);
+    expect(c).toEqual({ status: "alive", reason: "Online, but the page has no readable text to compare", similarity: null });
+  });
+
+  it("an empty page on another site says where it is", () => {
+    const c = classify(res({ requestedUrl: "http://geocities.com/", finalUrl: "https://consent.yahoo.com/v2/collectConsent", text: "" }), ORIGINAL, T);
+    expect(c.reason).toBe("Online at consent.yahoo.com, but the page has no readable text to compare");
+    expect(c.similarity).toBeNull();
   });
 });
 
