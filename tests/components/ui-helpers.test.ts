@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STATUS_META } from "@/components/status-meta";
-import { barHeight, labelYears, timelineEntries, timelineSummary } from "@/components/timeline-data";
+import { barHeight, chartMinWidth, labelYears, timelineEntries, timelineSummary, truncationNote } from "@/components/timeline-data";
 import {
   announcement,
   errorView,
@@ -89,6 +89,16 @@ describe("timeline data", () => {
     expect(labels.size).toBeLessThanOrEqual(10);
     expect(labelYears([2004], 2004)).toEqual(new Set([2004]));
     expect(labelYears([], null).size).toBe(0);
+  });
+
+  it("sizes the chart so bars flex to fill, and only scroll below 12 px per year", () => {
+    expect(chartMinWidth(29)).toBe(348); // fits a 768 px card without scrolling
+    expect(chartMinWidth(0)).toBe(0);
+  });
+
+  it("uses the real CDX_MAX_ROWS in the truncation note", () => {
+    expect(truncationNote(10_000)).toBe("Counts cover only the first 10,000 captures; the site was captured even more often.");
+    expect(truncationNote(2_500)).toContain("first 2,500 captures");
   });
 
   it("scales bar heights, keeping small non-zero years visible", () => {

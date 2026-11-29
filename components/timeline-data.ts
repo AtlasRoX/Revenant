@@ -44,6 +44,19 @@ export function labelYears(years: readonly number[], prime: number | null, maxLa
   return labels;
 }
 
+/** Minimum width per bar slot (8 px bar + 4 px gap); below this the chart scrolls instead of squashing. */
+export const MIN_SLOT_PX = 12;
+
+/** The chart's minimum width: bars flex to fill the card, and scroll only when they can't fit. */
+export function chartMinWidth(yearCount: number): number {
+  return Math.max(0, yearCount) * MIN_SLOT_PX;
+}
+
+/** Shown when the CDX row cap was hit, with the real cap (CDX_MAX_ROWS). */
+export function truncationNote(maxRows: number): string {
+  return `Counts cover only the first ${formatCount(maxRows)} captures; the site was captured even more often.`;
+}
+
 /** Bar height in percent of the busiest year; non-zero years get at least 2% so they stay visible. */
 export function barHeight(count: number, max: number): number {
   if (max <= 0 || count <= 0) return 0;

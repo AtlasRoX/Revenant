@@ -11,7 +11,7 @@ import { announcement, errorView, failureFrom, initialTombState, readyView, tomb
 import { hostOf, totalCaptures } from "./tombstone-text";
 
 /** Fetches /api/lookup for one Normalized URL and renders every state (Requirement 13). */
-export function TombView({ url }: { url: string }) {
+export function TombView({ url, cdxMaxRows }: { url: string; cdxMaxRows: number }) {
   const [state, dispatch] = useReducer(tombReducer, initialTombState);
   const [attempt, setAttempt] = useState(0);
   const host = hostOf(url);
@@ -40,12 +40,12 @@ export function TombView({ url }: { url: string }) {
       <p role="status" aria-live="polite" className="sr-only">
         {announcement(state, host)}
       </p>
-      <Body state={state} host={host} url={url} onRetry={retry} />
+      <Body state={state} host={host} url={url} cdxMaxRows={cdxMaxRows} onRetry={retry} />
     </div>
   );
 }
 
-function Body({ state, host, url, onRetry }: { state: TombState; host: string; url: string; onRetry: () => void }) {
+function Body({ state, host, url, cdxMaxRows, onRetry }: { state: TombState; host: string; url: string; cdxMaxRows: number; onRetry: () => void }) {
   if (state.kind === "loading") {
     return (
       <>
@@ -120,7 +120,7 @@ function Body({ state, host, url, onRetry }: { state: TombState; host: string; u
     <>
       {tombstone}
       {view === "stale" && <p className="mt-4 text-center text-sm text-candle">History from an earlier visit to the Archive.</p>}
-      <Timeline captureCountsByYear={result.captureCountsByYear} prime={result.prime} countsTruncated={result.countsTruncated} />
+      <Timeline captureCountsByYear={result.captureCountsByYear} prime={result.prime} countsTruncated={result.countsTruncated} maxRows={cdxMaxRows} />
     </>
   );
 }

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { TombstonePlaceholder } from "@/components/Tombstone";
 import { TombView } from "@/components/TombView";
+import { env } from "@/lib/env";
 import { decodeSlug } from "@/lib/url";
 
 // Cache Components: `params` is awaited inside <Suspense> so the layout shell still prerenders,
@@ -32,7 +33,7 @@ async function Tomb({ params }: Pick<PageProps<"/tomb/[slug]">, "params">) {
   const { slug } = await params;
   const url = decodeSlug(slug);
   if (url === null) notFound();
-  return <TombView url={url} />;
+  return <TombView url={url} cdxMaxRows={env.config().cdxMaxRows} />;
 }
 
 async function RequestTimeMarker() {
