@@ -74,12 +74,12 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 8.5 Write the **loopback SSRF test**. Start an HTTP server on `127.0.0.1` and have fake DNS map `public.test` to it. `safeFetch("http://public.test/")` must reject with `BLOCKED_TARGET`, and the server must record zero connections. A control test shows that an unguarded lookup does reach the same server (1 connection), so the zero is meaningful.
   - _Requirements: 2.7, 2.8, 4.1, 14.1_
 
-- [ ] 9. Server plumbing
-  - [ ] 9.1 Write `lib/background.ts`: `runAfterResponse(label, task)` with `after()` from `next/server`, fire-and-forget fallback outside a request scope, and errors caught and logged.
-  - [ ] 9.2 Write `lib/db.ts` and `lib/storage.ts`.
+- [x] 9. Server plumbing
+  - [x] 9.1 Write `lib/background.ts`: `runAfterResponse(label, task)` with `after()` from `next/server`, fire-and-forget fallback outside a request scope, and errors caught and logged.
+  - [x] 9.2 Write `lib/db.ts` and `lib/storage.ts`.
     - `lib/db.ts`: one lazy `neon(DATABASE_URL)` client, or `null` when it's disabled in development; tagged-template queries only; `getCacheRow` and `upsertCacheRow` with snake_case → camelCase mapping.
     - `lib/storage.ts`: `putObject`, `getObject` and `deleteObject` over `@vercel/blob`, with `access: "private"`, `addRandomSuffix: true` and `contentType: "application/octet-stream"`.
-  - [ ] 9.3 Write unit tests with fake db/storage deps:
+  - [x] 9.3 Write unit tests with fake db/storage deps (the db tests run the real queries against PGlite through a tagged-template adapter in `tests/helpers/pglite-sql.ts`, including a hostile key that must arrive only as a parameter):
     - `runAfterResponse` runs the task and logs instead of throwing, both in the fallback path and with a rejecting task.
     - SQL values arrive as parameters, never in the query text; rows map correctly.
     - `putObject` always sends the private, random-suffix, octet-stream options.
