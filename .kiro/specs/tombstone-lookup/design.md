@@ -256,8 +256,15 @@ function lookup(normalizedUrl: string, deps?): Promise<LookupResult>; // never t
 
 `checkLive` has its own 10 s limit, so the status is always present when the deadline arrives.
 
+### Next.js 16 Cache Components
+The scaffold enables `cacheComponents: true` and `partialPrefetching: true`. Per the bundled docs (`node_modules/next/dist/docs/01-app/02-guides/migrating-to-cache-components.md`):
+- **Route handlers:** no `runtime` export (Node.js is the only runtime), and no `dynamic` export. A `GET` that reads the request (`request.url`, headers) is dynamic automatically.
+- **Dynamic pages:** `/tomb/[slug]` passes the `params` promise into a `<Suspense>` child and awaits it there. That way the layout shell still prerenders.
+- **Metadata:** `generateMetadata` reads `params`, so the page renders a dynamic marker: a `<Suspense>` holding a component that awaits `connection()`.
+- **Static helpers:** none of the lookup's I/O uses `use cache`. Caching is done by `wayback_cache`.
+
 ### API route (`app/api/lookup/route.ts`)
-- `export const runtime = "nodejs"; export const dynamic = "force-dynamic"; export const maxDuration = 30;` The 20 s deadline plus the time for rate limiting and normalization fits inside the limit.
+- `export const maxDuration = 30;` and nothing else from the segment config (see Cache Components above). The 20 s deadline plus the time for rate limiting and normalization fits inside the limit.
 - Steps:
   1. Run `hitRateLimit(clientIp, "lookup", LOOKUP_RATE_LIMIT)`. `clientIp` is the first entry of `x-forwarded-for`, falling back to `x-real-ip`.
   2. Normalize the `url` query parameter.

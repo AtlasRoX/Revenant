@@ -23,11 +23,11 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 2.3 Write `tests/lib/env.test.ts` covering defaults, invalid numbers, Blob credentials (token only, OIDC only, neither), and missing Neon or Blob values in development versus production.
   - _Requirements: 8.5_
 
-- [ ] 3. Theme base and security headers
-  - [ ] 3.1 In `app/globals.css`, add the `design-system.md` tokens via `@theme`, the focus-ring style, and a global `prefers-reduced-motion` rule.
-  - [ ] 3.2 In `app/layout.tsx`, load Cinzel, Inter and JetBrains Mono via `next/font/google`, set `lang="en"`, add a skip link to `<main id="main">`, and set default metadata.
-  - [ ] 3.3 Replace the scaffold home page with a minimal placeholder heading, and delete the unused scaffold SVGs in `public/`.
-  - [ ] 3.4 In `next.config.ts`, add the app CSP (`'unsafe-eval'` in development only), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy`. Check with `npm run build`.
+- [x] 3. Theme base and security headers
+  - [x] 3.1 In `app/globals.css`, add the `design-system.md` tokens via `@theme`, the focus-ring style, and a global `prefers-reduced-motion` rule. Tailwind's default palette is cleared (`--color-*: initial`), so only tokens can be used.
+  - [x] 3.2 In `app/layout.tsx`, load Cinzel, Inter and JetBrains Mono via `next/font/google`, set `lang="en"`, add a skip link to `<main id="main">`, and set default metadata.
+  - [x] 3.3 Replace the scaffold home page with a minimal placeholder heading, and delete the unused scaffold SVGs in `public/`.
+  - [x] 3.4 In `next.config.ts`, add the app CSP (`'unsafe-eval'` in development only), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy`, for every path except `/r/*`. Check with `npm run build`, and check the headers with `next start`.
   - _Requirements: 11.1, 13.8_
 
 - [ ] 4. Neon migrations
@@ -166,7 +166,7 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
 
 - [ ] 17. Lookup API route (`app/api/lookup/route.ts`)
   - [ ] 17.1 Implement `GET`:
-    - Node runtime, `force-dynamic`, `maxDuration = 30`.
+    - `maxDuration = 30` only. With Cache Components there's no `runtime` or `dynamic` export; reading the request makes the route dynamic.
     - Read the client IP, rate-limit, normalize, call `lookup` with `schedule: runAfterResponse`, and return 200 JSON with `Cache-Control: no-store`.
     - Map errors to 400 and 429 (`Retry-After`); anything else is a generic 500.
   - [ ] 17.2 Write route tests with stubbed `lookup` and `hitRateLimit`: the 200 shape, including `archive: "unavailable"`; missing `url`; each normalize code; 429 with the header; 500 with a generic message.
@@ -204,7 +204,9 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ] 21.2 Write `components/TombView.tsx` (client):
     - Fetches with an `AbortController` and renders each state from the design.
     - The unavailable and other-error states show Retry. Loading uses a `role="status"` region.
-  - [ ] 21.3 Write `app/tomb/[slug]/page.tsx` (await `params`, `decodeSlug` with `notFound()` on failure, `generateMetadata` for the title) and `app/tomb/[slug]/not-found.tsx`.
+  - [ ] 21.3 Write `app/tomb/[slug]/page.tsx` and `app/tomb/[slug]/not-found.tsx`.
+    - Await `params` inside a `<Suspense>` child (Cache Components), and call `notFound()` when `decodeSlug` fails.
+    - `generateMetadata` sets the title; a `connection()` dynamic marker goes with it.
   - _Requirements: 3.4, 11.4, 13.1–13.8_
 
 - [ ] 22. Final verification

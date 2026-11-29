@@ -1,26 +1,79 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Graveyard design tokens (.kiro/steering/design-system.md).
+ * Tailwind's default palette is removed so components can only use these tokens.
+ * Contrast on stone (#161a22): bone ≈15:1, mist ≈7.4:1, ectoplasm ≈13:1,
+ * candle ≈9.6:1, blood ≈6.3:1, spirit ≈7.6:1, iron ≈3.7:1 (UI boundaries only).
+ */
+@theme {
+  --color-*: initial;
+  --color-night: #0b0d12;
+  --color-stone: #161a22;
+  --color-stone-raised: #1f2430;
+  --color-moss: #2e3442; /* decorative dividers only */
+  --color-iron: #6b7385; /* input borders, control outlines */
+  --color-bone: #e8e4d9;
+  --color-mist: #a3a9b7;
+  --color-ectoplasm: #7cf5c4;
+  --color-candle: #f5b451;
+  --color-blood: #ff6b6b;
+  --color-spirit: #b79cff;
 }
 
+/* Font families come from next/font CSS variables set on <html> in app/layout.tsx. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-cinzel), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-night);
+    color: var(--color-bone);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+    /* Static moonlight; no motion, sits behind all content. */
+    background-image: radial-gradient(
+      ellipse 80% 50% at 50% -10%,
+      color-mix(in oklab, var(--color-spirit) 10%, transparent),
+      transparent 70%
+    );
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    line-height: 1.2;
+  }
+
+  /* Visible focus on everything: 2px ectoplasm outline, 2px offset. */
+  :focus-visible {
+    outline: 2px solid var(--color-ectoplasm);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-ectoplasm);
+    color: var(--color-night);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* design-system.md: reduced motion disables drift, flicker and the rise animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
