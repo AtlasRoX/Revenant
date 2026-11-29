@@ -1,8 +1,9 @@
 /**
  * Task 22 browser checks (Playwright + axe-core), run against a base URL:
  *
- *   node scripts/a11y-e2e.mts http://localhost:3120
- *   VERCEL_AUTOMATION_BYPASS_SECRET=… node scripts/a11y-e2e.mts https://<preview>.vercel.app
+ *   npm run test:a11y -- http://localhost:3120        (after `next build && next start -p 3120`)
+ *   npm run test:a11y -- https://<preview>.vercel.app (needs VERCEL_AUTOMATION_BYPASS_SECRET in
+ *     .env.local: Vercel → Project → Settings → Deployment Protection → Protection Bypass for Automation)
  *
  * Checks: keyboard-only flow (skip link → search → tomb → retry → search again),
  * a visible 2px ectoplasm focus ring on every focused element, axe (WCAG 2.2 AA)

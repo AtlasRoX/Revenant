@@ -210,8 +210,8 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - _Requirements: 3.4, 11.4, 13.1–13.8_
 
 - [ ] 22. Final verification
-  - [ ] 22.1 Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`; all pass.
-  - [ ] 22.2 Fix any violations reported by the `a11y-on-component-save` hook for tasks 18–21.
-  - [ ] 22.3 Smoke test: search one real dead site from the home page and confirm the tombstone and timeline render.
+  - [x] 22.1 Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`; all pass (497 tests).
+  - [x] 22.2 Fix any violations reported by the `a11y-on-component-save` hook for tasks 18–21. The hook didn't fire, so this was done with Playwright + axe instead (`npm run test:a11y`). Fixed: the button focus ring faded in because `transition-colors` animates `outline-color`.
+  - [x] 22.3 Smoke test (local production build, and the preview via `vercel curl`): search one real dead site from the home page and confirm the tombstone and timeline render.
   - [ ]* 22.4 Full manual pass: 3 dead sites, at 320px and on desktop, keyboard only, with reduced motion on. Note the results in `KIRO_USAGE.md`.
   - _Requirements: 13.8, 14.5_

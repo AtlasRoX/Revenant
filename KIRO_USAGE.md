@@ -159,6 +159,40 @@
 
 **MCP servers used:** none this round. Neon, Vercel and Playwright still don't appear in this session's tools. Docs came from the bundled Next.js docs and the CDX server README.
 
+## 2026-11-29: preview deploy and task 22 browser checks
+
+**Vercel**
+- `vercel link --yes --project revenant` linked the repo. It also appended `.vercel` and `.env*` to `.gitignore`. The second line would have re-ignored `.env.example`, so it was removed.
+- Preview deploys used `vercel deploy`, with a fresh one-off `RATE_LIMIT_SECRET` passed via `--env` (never printed). `RATE_LIMIT_SECRET`, `CONTENT_ORIGIN` and `NEXT_PUBLIC_APP_URL` aren't set as project env vars yet.
+- Latest preview: **https://revenant-r8w40zpxp-ghostcache23-3255s-projects.vercel.app** (behind Vercel Authentication). The production alias is `revenant-five-kappa.vercel.app`.
+
+**Preview, checked server-side with `vercel curl` (protection bypass)**
+
+| Request | Result |
+|---|---|
+| `/api/lookup?url=geocities.com`, twice | 200 in 2.9 s, then 1.1 s; `archive: ok`; `Cache-Control: no-store` |
+| `/api/lookup?url=friendster.com` (uncached), twice | 200 in 3.5 s, then 0.59 s; 3 new `wayback_cache` rows, all private Blob URLs |
+| `/tomb/localhost`, `/tomb/~not-base64!` | **404**, "No grave at this address", `noindex` |
+| `/tomb/geocities.com` | 200, `noindex`, CSP, `X-Frame-Options: DENY`, `nosniff` |
+
+- `after()` cache writes, private Blob reads and writes, Neon and the rate limiter all work on Vercel.
+
+**Task 22 browser checks.** Playwright and axe-core ran locally (`scripts/a11y-e2e.mts`, `npm run test:a11y`). The Playwright MCP wasn't available in this session. Against a local production build (`next start`), **20/20 checks pass**:
+- Keyboard only: skip link → main, search field error (inline, `aria-invalid`, focus kept, no navigation) → Enter → tomb page → Tab through the tomb → Retry (API forced to fail once) → Search again → home.
+- Every tab stop shows the 2 px ectoplasm focus ring.
+- axe (WCAG 2.0/2.1/2.2 A+AA) finds no serious or critical issues on `/` and `/tomb/geocities.com` at 1280 px and 375 px, or on the séance loading state.
+- No horizontal page scroll at 375 px; the chart scrolls inside its own focusable region.
+- Reduced motion: séance lines don't animate.
+- Screenshots in `docs/screenshots/tombstone-lookup-22-*-local.png`: home, tomb, séance and error at 1280 px; home and tomb at 375 px.
+
+**Fixed by these checks**
+1. **The search button's focus ring was invisible on focus.** `transition-colors` also animates `outline-color`, so the ring started dark (`rgb(11,13,18)`) and faded in. The button now uses `transition-[background-color]`.
+2. **Local Blob reads got 403 after `vercel link`.** The link wrote a `VERCEL_OIDC_TOKEN` that the store rejects for the development environment, and the SDK prefers OIDC over `BLOB_READ_WRITE_TOKEN`. `lib/storage.ts` now passes the read-write token explicitly when it exists; OIDC is still used when it doesn't. Unit-tested with a mocked SDK.
+
+**Not done:** browser checks against the preview itself. The CLI never reveals bypass secrets, so Playwright is redirected to Vercel's login. Once `VERCEL_AUTOMATION_BYPASS_SECRET` is in `.env.local`, `npm run test:a11y -- <preview URL>` runs the same 20 checks there.
+
+**MCP servers used:** none. neon, vercel and playwright are still missing from this session's tools; the Vercel CLI and the Playwright library were used instead.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections
