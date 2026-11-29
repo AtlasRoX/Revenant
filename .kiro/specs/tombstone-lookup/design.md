@@ -266,6 +266,7 @@ function lookup(normalizedUrl: string, deps?): Promise<LookupResult>; // never t
 The scaffold enables `cacheComponents: true` and `partialPrefetching: true`. Per the bundled docs (`node_modules/next/dist/docs/01-app/02-guides/migrating-to-cache-components.md`):
 - **Route handlers:** no `runtime` export (Node.js is the only runtime), and no `dynamic` export. A `GET` that reads the request (`request.url`, headers) is dynamic automatically.
 - **Dynamic pages:** `/tomb/[slug]` passes the `params` promise into a `<Suspense>` child and awaits it there. That way the layout shell still prerenders.
+- **404 for bad slugs:** under PPR the 200 status goes out with the static shell, before `notFound()` inside `<Suspense>` can run. `proxy.ts` (matcher `/tomb/:slug`) therefore runs `decodeSlug` first and rewrites invalid slugs to `/_revenant/no-grave`. App Router ignores `_` folders, so nothing matches that path, and `app/not-found.tsx` is served with a real 404.
 - **Metadata:** `generateMetadata` reads `params`, so the page renders a dynamic marker: a `<Suspense>` holding a component that awaits `connection()`.
 - **Static helpers:** none of the lookup's I/O uses `use cache`. Caching is done by `wayback_cache`.
 
