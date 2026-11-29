@@ -8,14 +8,15 @@ try {
   $checks = @(
     @{ path = "/"; status = 200; must = @('role="search"', 'Website address', 'Find its grave', 'Skip to content', '<html lang="en"') },
     @{ path = "/tomb/geocities.com"; status = 200; must = @('geocities.com', 'aria-busy="true"') },
-    # With Partial Prerendering the 200 status is sent before notFound() runs inside <Suspense>,
-    # so invalid slugs stream the not-found state with status 200 and noindex.
-    @{ path = "/tomb/localhost"; status = 200; must = @('No grave at this address', 'content="noindex"') },
-    @{ path = "/tomb/~not-base64!"; status = 200; must = @('No grave at this address', 'content="noindex"') }
+    # proxy.ts rewrites invalid slugs before rendering, so they get a real 404 (not PPR's streamed 200).
+    @{ path = "/tomb/localhost"; status = 404; must = @('No grave at this address', 'noindex') },
+    @{ path = "/tomb/~not-base64!"; status = 404; must = @('No grave at this address', 'noindex') },
+    @{ path = "/no/such/page"; status = 404; must = @('No grave at this address') }
   )
   foreach ($c in $checks) {
-    try { $r = Invoke-WebRequest "http://localhost:$Port$($c.path)" -UseBasicParsing -TimeoutSec 60; $code = $r.StatusCode; $html = $r.Content }
-    catch { $code = [int]$_.Exception.Response.StatusCode; $html = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
+    # PowerShell 7: -SkipHttpErrorCheck returns 4xx/5xx responses instead of throwing.
+    $r = Invoke-WebRequest "http://localhost:$Port$($c.path)" -UseBasicParsing -TimeoutSec 60 -SkipHttpErrorCheck
+    $code = [int]$r.StatusCode; $html = [string]$r.Content
     $missing = $c.must | Where-Object { -not $html.Contains($_) }
     $ok = ($code -eq $c.status) -and -not $missing
     "{0}  {1,-22} status={2} {3}" -f $(if ($ok) { "PASS" } else { "FAIL" }), $c.path, $code, $(if ($missing) { "missing: " + ($missing -join ", ") } else { "" })
