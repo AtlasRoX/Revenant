@@ -118,10 +118,10 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 11.6 Write property tests P7 and P9.
   - _Requirements: 6.1–6.3, 7.1, 7.5–7.7, 14.3, 14.4_
 
-- [ ] 12. Text extraction, similarity and parking markers
-  - [ ] 12.1 Implement `lib/html-text.ts` (`decodeBody`, `visibleText`, `tokenize`). Test script and style removal, and the meta-charset path with a small inline byte array.
-  - [ ] 12.2 Implement `lib/similarity.ts` and write property test P8.
-  - [ ] 12.3 Implement `lib/parking.ts`. Add HTML fixtures for a parked page and a possessed page, and test every marker and list entry.
+- [x] 12. Text extraction, similarity and parking markers
+  - [x] 12.1 Implement `lib/html-text.ts` (`decodeBody`, `visibleText`, `tokenize`). Test script and style removal, and the meta-charset path with a small inline byte array.
+  - [x] 12.2 Implement `lib/similarity.ts` and write property test P8.
+  - [x] 12.3 Implement `lib/parking.ts`. Add HTML fixtures for a parked page and a possessed page, and test every marker and list entry. The tests caught that the "for sale" marker missed "the domain example.com may be for sale"; it now allows a domain name in the middle.
   - [ ]* 12.4 Add a windows-1252 live-page fixture and a test for decoding it.
   - _Requirements: 5.2, 5.5, 14.2_
 
