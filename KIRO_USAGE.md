@@ -59,6 +59,30 @@
 - Bundled Next.js 16 docs (`node_modules/next/dist/docs`, per `AGENTS.md`): Cache Components rules for route handlers, `params` and `generateMetadata`; `after()`.
 - fetch, neon, playwright, vercel, github: not connected in this session.
 
+## 2026-11-29: Wayback fixes and tombstone-lookup tasks 12–17
+
+**Review fixes** (`5eda45d`)
+- No single wait is longer than 30 s. A longer `Retry-After` returns stale cache, or throws `RetryLaterError { retryAfterMs }` so a job can pause instead of sleeping in a serverless function.
+- Bodies are streamed with a byte cap (`lib/stream.ts`, shared with `safe-fetch`), so a chunked response without `Content-Length` can't fill memory.
+
+**Completed tasks**
+- 12: visible text, similarity (P8), parking markers. A test caught that "the domain example.com may be for sale" wasn't matched; the marker now allows a domain name in the middle.
+- 13: status classification, one test per rule plus rule-order tests.
+- 14: live checker; nameservers from the registrable domain only (tldts).
+- 15: lookup orchestration with partial results (`archive: ok | stale | unavailable`) and the two-capture Last Good Snapshot search.
+- 16: per-IP rate limiting with HMAC-SHA-256 IPs, tested against the real `hit_rate_limit` in PGlite.
+- 17.1–17.2: `GET /api/lookup`. `next build` found that reading the request inside `try` swallowed Cache Components' prerender bail-out; request data is now read before the `try`.
+- 17.3 (partial): local smoke test with `next dev`, cache off because `DATABASE_URL` was empty. `GET /api/lookup?url=geocities.com` → `200` in 19 s with a full result (born 1996, died 2019, prime 2016, `possessed`).
+
+**Kiro features used**
+- Spec-driven task execution; `tasks.md` notes each place the code went past the spec.
+- Steering: `wayback-etiquette.md` gained the 30-second wait rule; `security.md` (SSRF, HMAC IPs) and `tech.md` (parameterized SQL) shaped tasks 14–17.
+- Property-based tests: P8 added (similarity).
+- Bundled Next.js docs: `unstable_rethrow`, `connection()`, route handlers under Cache Components.
+
+**MCP servers used**
+- none. The neon and vercel MCP tools weren't available in this session, so task 4.5 and the preview deploy are still open.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections
