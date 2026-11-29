@@ -9,6 +9,7 @@ Paste a dead website URL. Revenant finds it in the Internet Archive, rebuilds it
 | Feature | Spec | Status | Tasks |
 |---|---|---|---|
 | Tombstone lookup | `.kiro/specs/tombstone-lookup/` | in progress | 21/22 |
+| Exhumation crawler | `.kiro/specs/exhumation-crawler/` | planned | 0/12 |
 
 ## Setup
 
