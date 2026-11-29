@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import {
   loadMigrations,
@@ -7,6 +7,7 @@ import {
   runMigrations,
   type MigrationClient,
 } from "../../scripts/db-migrate.mts";
+import { newPglite } from "../helpers/pglite-sql";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../../db/migrations/", import.meta.url));
 
@@ -82,13 +83,13 @@ describe("loadMigrations", () => {
 
 describe("migrations against real Postgres (PGlite)", () => {
   async function migratedDb() {
-    const db = new PGlite();
+    const db = await newPglite();
     await runMigrations(pgliteClient(db), await loadMigrations(MIGRATIONS_DIR));
     return db;
   }
 
   it("apply cleanly and are idempotent", async () => {
-    const db = new PGlite();
+    const db = await newPglite();
     const client = pgliteClient(db);
     const migrations = await loadMigrations(MIGRATIONS_DIR);
     expect((await runMigrations(client, migrations)).applied).toHaveLength(2);

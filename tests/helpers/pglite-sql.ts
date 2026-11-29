@@ -34,9 +34,28 @@ export function pgliteMigrationClient(db: PGlite): MigrationClient {
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../../db/migrations/", import.meta.url));
 
-/** A fresh in-memory database with every migration applied. */
+// Each PGlite instance is a full Postgres compiled to WASM. Creating one per test
+// exhausted Windows' commit limit ("Commit wasm code space Allocation failed"), so
+// each test file shares ONE instance and gets a clean schema per call.
+// tests/setup/pglite-cleanup.ts closes it after the file.
+let shared: PGlite | undefined;
+
+/** An empty database: the file's shared instance with the public schema recreated. */
+export async function newPglite(): Promise<PGlite> {
+  shared ??= new PGlite();
+  await shared.exec("drop schema if exists public cascade; create schema public;");
+  return shared;
+}
+
+export async function closeAllPglite(): Promise<void> {
+  const db = shared;
+  shared = undefined;
+  await db?.close().catch(() => {});
+}
+
+/** An empty database with every migration applied. */
 export async function migratedPglite(): Promise<PGlite> {
-  const db = new PGlite();
+  const db = await newPglite();
   await runMigrations(pgliteMigrationClient(db), await loadMigrations(MIGRATIONS_DIR));
   return db;
 }
