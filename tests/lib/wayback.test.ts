@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDeadline } from "@/lib/deadline";
-import { cdxQueryUrl, cdxTarget, rawCaptureUrl } from "@/lib/url";
+import { cdxLatestQueryUrl, cdxQueryUrl, cdxTarget, rawCaptureUrl } from "@/lib/url";
 import {
   ArchiveUnavailableError,
   backoffMs,
@@ -8,6 +8,7 @@ import {
   createCacheStore,
   createLimiter,
   getCaptures,
+  getLatestHtmlCaptures,
   getRawCapture,
   MAX_BODY_BYTES,
   parseRetryAfter,
@@ -103,6 +104,14 @@ describe("CDX and raw capture URLs", () => {
     expect(cdxQueryUrl("http://example.com/a?x=1", { limit: -50 })).toContain(`url=${encodeURIComponent("example.com/a?x=1")}`);
     expect(cdxQueryUrl("http://example.com/a", { limit: 5, withTrailingSlash: true })).toContain(`url=${encodeURIComponent("example.com/a/")}`);
     expect(cdxQueryUrl("http://example.com/a", { limit: -50 })).toMatch(/limit=-50$/);
+  });
+
+  it("builds the fastLatest query for the newest HTML 200 captures", () => {
+    const u = new URL(cdxLatestQueryUrl("http://geocities.com/", 2));
+    expect(u.searchParams.get("fastLatest")).toBe("true");
+    expect(u.searchParams.get("limit")).toBe("-2");
+    expect(u.searchParams.getAll("filter")).toEqual(["statuscode:200", "mimetype:text/html"]);
+    expect(() => cdxLatestQueryUrl("http://geocities.com/", 0)).toThrow(RangeError);
   });
 
   it("never builds an unbounded query", () => {
@@ -548,6 +557,23 @@ describe("getCaptures", () => {
     const r = await getCaptures("http://example.com/", { maxRows: 100, maxAttempts: 1 }, h.deps);
     expect(r.source).toBe("stale");
     expect(r.captures).toHaveLength(1);
+  });
+});
+
+describe("getLatestHtmlCaptures", () => {
+  it("returns parsed captures newest first, through the same cached client", async () => {
+    const HEADER = ["timestamp", "original", "statuscode", "mimetype", "digest"];
+    const body = JSON.stringify([HEADER, ["20190609224014", "http://geocities.com/", "200", "text/html", "A"], ["20190613084634", "http://www.geocities.com:80/", "200", "text/html", "B"]]);
+    const h = harness({ routes: () => new Response(body) });
+    const caps = await getLatestHtmlCaptures("http://geocities.com/", 2, { maxAttempts: 2 }, h.deps);
+    expect(caps.map((c) => c.timestamp)).toEqual(["20190613084634", "20190609224014"]);
+    expect(h.calls[0]!.url).toContain("fastLatest=true");
+    expect(h.scheduled).toHaveLength(1); // cached like any CDX response
+  });
+
+  it("returns [] for a 403/404 answer", async () => {
+    const h = harness({ routes: () => new Response("Blocked", { status: 403 }) });
+    expect(await getLatestHtmlCaptures("http://geocities.com/", 2, {}, h.deps)).toEqual([]);
   });
 });
 

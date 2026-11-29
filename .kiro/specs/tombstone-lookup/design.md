@@ -255,6 +255,8 @@ function lookup(normalizedUrl: string, deps?): Promise<LookupResult>; // never t
    - Before each check, confirm `deadline.canFit(1500)`.
    - Skip a capture whose `visibleText` matches a parking marker, and stop at the first capture that is not parked.
    - If a fetch fails, the deadline is near, or both checked captures are parked, use `latestHtml[0]` with no snapshot text.
+   - **Prefetch:** before the live check and the full CDX query start, a fast query (`fastLatest=true&limit=-2`, HTML 200 only, about 1.4 s for geocities.com instead of about 9 s) names the newest HTML capture, and its `id_` is fetched straight away. Both go through the shared limiter and cache like any Wayback request.
+   - If the full CDX query picks the same capture as Last Good candidate #1, the prefetched body is reused. Otherwise it is ignored and the normal fetch runs. A failed prefetch never fails the lookup.
 5. `classify(live, snapshotText, POSSESSED_THRESHOLD)`. With no snapshot text, a 2xx site is Alive with similarity `null`.
 6. Assemble the `LookupResult`. `died` and `bestSnapshotTs` come from the Last Good Snapshot. With `archive = "unavailable"`, every history field is `null`, `{}` or `false`.
 

@@ -358,6 +358,26 @@ export function cdxQueryUrl(normalizedUrl: string, opts: { limit: number; withTr
   return `${CDX_ENDPOINT}?${params.join("&")}`;
 }
 
+/**
+ * The newest HTML 200 captures, fast: `fastLatest=true` reads from the end of the
+ * index instead of scanning it (≈1.4 s vs ≈9 s for geocities.com). Used to start
+ * the Last Good Snapshot fetch while the full CDX query is still running.
+ */
+export function cdxLatestQueryUrl(normalizedUrl: string, count: number): string {
+  if (!Number.isInteger(count) || count < 1) throw new RangeError("count must be a positive integer");
+  const params = [
+    `url=${encodeURIComponent(cdxTarget(normalizedUrl))}`,
+    "matchType=exact",
+    "output=json",
+    `fl=${CDX_FIELDS}`,
+    "filter=statuscode:200",
+    "filter=mimetype:text/html",
+    "fastLatest=true",
+    `limit=-${count}`,
+  ];
+  return `${CDX_ENDPOINT}?${params.join("&")}`;
+}
+
 /** Raw capture URL: the original bytes, without the Wayback toolbar or link rewriting. */
 export function rawCaptureUrl(timestamp: string, originalUrl: string): string {
   if (!/^\d{1,14}$/.test(timestamp)) throw new RangeError(`bad Wayback timestamp ${timestamp}`);

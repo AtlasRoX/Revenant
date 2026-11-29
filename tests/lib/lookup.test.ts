@@ -38,6 +38,7 @@ function deps(over: Partial<LookupDeps> & { history?: CaptureHistory | Error; ra
   return {
     config: CONFIG,
     checkLive: async () => liveDead,
+    getLatestHtmlCaptures: async () => [], // no prefetch unless a test opts in
     getCaptures: async () => {
       if (history instanceof Error) throw history;
       return history;
@@ -150,6 +151,66 @@ describe("lookup: Last Good Snapshot (7.2, 7.3)", () => {
     const r = await lookup("http://example-dead-site.com/file.pdf", deps({ history: pdfOnly, rawFor: () => raw("%PDF") }));
     expect(r.died).toBe("2006-01-01T00:00:00Z");
     expect(r.born).toBe("2003-01-01T00:00:00Z");
+  });
+});
+
+describe("lookup: Last Good Snapshot prefetch", () => {
+  const newestFirst = [...CAPTURES].reverse();
+
+  it("starts the snapshot fetch before the full CDX query finishes, and reuses it", async () => {
+    const order: string[] = [];
+    let releaseCdx!: () => void;
+    const cdxGate = new Promise<void>((r) => (releaseCdx = r));
+    const d = deps({
+      getLatestHtmlCaptures: async () => {
+        order.push("latest");
+        return newestFirst;
+      },
+      getCaptures: async () => {
+        order.push("cdx:start");
+        await cdxGate;
+        order.push("cdx:end");
+        return { captures: CAPTURES, truncated: false, source: "network" };
+      },
+    });
+    const wrappedRaw = d.getRawCapture!;
+    d.getRawCapture = async (ts, original, opts) => {
+      order.push(`raw:${ts}`);
+      releaseCdx(); // the raw fetch is under way while CDX is still pending
+      return wrappedRaw(ts, original, opts);
+    };
+    const r = await lookup(URL_, d);
+    expect(order.indexOf("raw:20091201000000")).toBeLessThan(order.indexOf("cdx:end"));
+    expect(d.rawCalls).toEqual(["20091201000000"]); // fetched once, by the prefetch
+    expect(r.bestSnapshotTs).toBe("20091201000000");
+  });
+
+  it("falls back to fetching the capture CDX chose when the prefetch picked a different one", async () => {
+    const d = deps({ getLatestHtmlCaptures: async () => [cap("20200101000000")] });
+    const r = await lookup(URL_, d);
+    expect(d.rawCalls).toEqual(["20200101000000", "20091201000000"]);
+    expect(r.bestSnapshotTs).toBe("20091201000000");
+  });
+
+  it("ignores a failed prefetch query", async () => {
+    const d = deps({ getLatestHtmlCaptures: async () => { throw new ArchiveUnavailableError("down"); } });
+    const r = await lookup(URL_, d);
+    expect(d.rawCalls).toEqual(["20091201000000"]);
+    expect(r.bestSnapshotTs).toBe("20091201000000");
+  });
+
+  it("steps back normally when the prefetched capture is a parking page", async () => {
+    const d = deps({ getLatestHtmlCaptures: async () => newestFirst, rawFor: (ts) => raw(ts === "20091201000000" ? PARKED : NORMAL) });
+    const r = await lookup(URL_, d);
+    expect(d.rawCalls).toEqual(["20091201000000", "20080415000000"]);
+    expect(r.bestSnapshotTs).toBe("20080415000000");
+  });
+
+  it("accepts the capture unverified when the prefetched fetch failed", async () => {
+    const d = deps({ getLatestHtmlCaptures: async () => newestFirst, rawFor: () => new ArchiveUnavailableError("down") });
+    const r = await lookup(URL_, d);
+    expect(d.rawCalls).toEqual(["20091201000000"]);
+    expect(r).toMatchObject({ bestSnapshotTs: "20091201000000", similarity: null });
   });
 });
 

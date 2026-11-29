@@ -10,7 +10,7 @@ import { env } from "./env";
 import { mergeCaptures, parseCdxBody, type Capture } from "./cdx";
 import { getObject, putObject, vercelBlob, type BlobClient } from "./storage";
 import { BodyTooLargeError, declaredTooLarge, readLimited } from "./stream";
-import { cdxQueryUrl, rawCaptureUrl } from "./url";
+import { cdxLatestQueryUrl, cdxQueryUrl, rawCaptureUrl } from "./url";
 
 /**
  * The only module that talks to archive.org (wayback-etiquette.md):
@@ -468,6 +468,13 @@ export async function getCaptures(normalizedUrl: string, opts: CaptureOptions = 
   }
 
   return { captures, truncated, source: main.source };
+}
+
+/** Newest HTML 200 captures via `fastLatest`, newest first. Throws ArchiveUnavailableError like waybackGet. */
+export async function getLatestHtmlCaptures(normalizedUrl: string, count: number, opts: Omit<WaybackOptions, "ttl">, deps?: WaybackDeps): Promise<Capture[]> {
+  const res = await waybackGet(cdxLatestQueryUrl(normalizedUrl, count), { ...opts, ttl: "7d" }, deps);
+  const captures = res.status === 200 ? parseCdxBody(res.body) : [];
+  return captures.sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
 }
 
 /** Raw capture (`id_`). A full 14-digit timestamp never changes, so it's cached forever. */

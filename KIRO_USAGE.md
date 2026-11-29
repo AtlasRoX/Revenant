@@ -125,6 +125,20 @@
   - Fix made: the Timeline's year labels were 10 px, below the 12 px minimum.
 - **Not done:** keyboard and accessibility-snapshot checks in a real browser. The playwright MCP wasn't available in this session, so these move to task 22.
 
+## 2026-11-29: review items 1–5 (tasks 12–21 feedback)
+
+**1. Last Good Snapshot prefetch**
+- A `fastLatest=true&limit=-2` CDX query (1.4 s for geocities.com, versus about 9 s for the full scan) names the newest HTML capture. Its `id_` is fetched while the full CDX query is still running. Both go through the shared limiter and cache.
+- If the full query picks the same capture, the prefetched body is reused. Otherwise the normal fetch runs.
+- Cold `GET /api/lookup?url=geocities.com`, cache off, route pre-compiled:
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Before (sequential snapshot fetch) | 13.9 s | — |
+| After (prefetch) | 12.8 s | 11.3 s |
+
+- The saving is about 1–2.5 s, not the hoped-for 4 s. The full CDX scan (9–11.5 s, variable) is now the critical path on its own.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections
