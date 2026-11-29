@@ -86,8 +86,8 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
     - `getObject` returns `null` for a missing blob.
   - _Requirements: 8.3_
 
-- [ ] 10. Wayback client (`lib/wayback.ts`)
-  - [ ] 10.1 Implement `waybackGet`:
+- [x] 10. Wayback client (`lib/wayback.ts`)
+  - [x] 10.1 Implement `waybackGet`:
     - Host allowlist and undici `fetch`.
     - Cache-first: return a fresh row, or preload a stale body for later fallback.
     - A module-level `p-limit` with per-slot spacing between request starts.
@@ -95,8 +95,8 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
     - Manual redirects on allowlisted hosts.
     - A stale fallback, then `ArchiveUnavailableError`.
     - **Cache writes scheduled through `deps.schedule`** (upload, then upsert), never awaited.
-  - [ ] 10.2 Implement `getRawCapture` (`id_`) and `cdxQueryUrl` (in `lib/url.ts`).
-  - [ ] 10.3 Write unit tests with fake fetch, cache, schedule, clock and sleep:
+  - [x] 10.2 Implement `getRawCapture` (`id_`) and `cdxQueryUrl` (in `lib/url.ts`, along with `cdxTarget` and `rawCaptureUrl`). Other 4xx answers (for example a 403 for an excluded site) are returned but not cached or retried.
+  - [x] 10.3 Write unit tests with fake fetch, cache, schedule, clock and sleep (`createCacheStore` is also tested against PGlite with a fake private Blob):
     - A cache hit skips the fetch; the 7-day and forever TTLs; a 404 is cached.
     - `waybackGet` resolves before any write runs. Running the scheduled task uploads before it upserts, and a failing write is logged, never thrown.
     - 429 with `Retry-After`; at most 4 attempts by default and 2 with `maxAttempts: 2`; no wait that crosses the deadline.

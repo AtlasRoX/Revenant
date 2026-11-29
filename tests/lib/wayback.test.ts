@@ -1,0 +1,408 @@
+import { describe, expect, it, vi } from "vitest";
+import { createDeadline } from "@/lib/deadline";
+import { cdxQueryUrl, cdxTarget, rawCaptureUrl } from "@/lib/url";
+import {
+  ArchiveUnavailableError,
+  backoffMs,
+  cacheKey,
+  createCacheStore,
+  createLimiter,
+  getRawCapture,
+  parseRetryAfter,
+  SEVEN_DAYS_MS,
+  waybackGet,
+  type CacheEntry,
+  type CacheStore,
+  type FetchLike,
+  type Limiter,
+  type WaybackDeps,
+} from "@/lib/wayback";
+import { migratedPglite, pgliteSql } from "../helpers/pglite-sql";
+import type { BlobClient } from "@/lib/storage";
+
+const CDX = "https://web.archive.org/cdx/search/cdx?url=example.com&limit=10";
+const UA = "Revenant/0.1 (+https://github.com/AtlasRoX/Revenant)";
+
+// ---------------------------------------------------------------------------
+// Fakes: virtual clock, fetch, cache, scheduler
+// ---------------------------------------------------------------------------
+
+function harness(opts: { routes?: (url: string, n: number) => Response | Promise<Response>; cache?: CacheEntry[]; start?: number } = {}) {
+  let t = opts.start ?? 1_700_000_000_000;
+  const sleeps: number[] = [];
+  const calls: { url: string; headers: Record<string, string> }[] = [];
+  const writes: Omit<CacheEntry, "fetchedAt">[] = [];
+  const scheduled: { label: string; task: () => Promise<void> }[] = [];
+  const store = new Map((opts.cache ?? []).map((e) => [e.key, e]));
+  let n = 0;
+
+  const fetch: FetchLike = async (url, init) => {
+    calls.push({ url, headers: init.headers });
+    return (opts.routes ?? (() => new Response("ok")))(url, ++n);
+  };
+  const cache: CacheStore = {
+    read: async (key) => store.get(key) ?? null,
+    write: async (entry) => {
+      writes.push(entry);
+    },
+  };
+  const passthrough: Limiter = (task) => task();
+  const deps: WaybackDeps = {
+    fetch,
+    cache,
+    limiter: passthrough,
+    now: () => t,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      t += ms;
+    },
+    random: () => 1,
+    schedule: (label, task) => scheduled.push({ label, task }),
+    userAgent: UA,
+    warn: () => {},
+  };
+  return {
+    deps,
+    calls,
+    writes,
+    scheduled,
+    sleeps,
+    advance: (ms: number) => (t += ms),
+    now: () => t,
+  };
+}
+
+const entry = (url: string, fetchedAt: Date, body = "cached"): CacheEntry => ({
+  key: cacheKey(url),
+  requestUrl: url,
+  status: 200,
+  contentType: "application/json",
+  finalUrl: url,
+  body: new TextEncoder().encode(body),
+  fetchedAt,
+});
+
+const text = (b: Uint8Array) => new TextDecoder().decode(b);
+
+// ---------------------------------------------------------------------------
+// URLs
+// ---------------------------------------------------------------------------
+
+describe("CDX and raw capture URLs", () => {
+  it("builds the bounded CDX query from Requirement 6.1", () => {
+    expect(cdxQueryUrl("http://example.com/", { limit: 10000 })).toBe(
+      "https://web.archive.org/cdx/search/cdx?url=example.com&matchType=exact&output=json&fl=timestamp,original,statuscode,mimetype,digest&filter=statuscode:200&collapse=digest&limit=10000",
+    );
+  });
+
+  it("drops the scheme, keeps path and query, and can add the slash variant", () => {
+    expect(cdxTarget("https://example.com/a/b?x=1")).toBe("example.com/a/b?x=1");
+    expect(cdxQueryUrl("http://example.com/a?x=1", { limit: -50 })).toContain(`url=${encodeURIComponent("example.com/a?x=1")}`);
+    expect(cdxQueryUrl("http://example.com/a", { limit: 5, withTrailingSlash: true })).toContain(`url=${encodeURIComponent("example.com/a/")}`);
+    expect(cdxQueryUrl("http://example.com/a", { limit: -50 })).toMatch(/limit=-50$/);
+  });
+
+  it("never builds an unbounded query", () => {
+    expect(() => cdxQueryUrl("http://example.com/", { limit: 0 })).toThrow(RangeError);
+  });
+
+  it("builds id_ URLs and rejects bad timestamps", () => {
+    expect(rawCaptureUrl("20080615120000", "http://example.com/")).toBe("https://web.archive.org/web/20080615120000id_/http://example.com/");
+    expect(() => rawCaptureUrl("2008-06", "http://example.com/")).toThrow(RangeError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// waybackGet
+// ---------------------------------------------------------------------------
+
+describe("waybackGet: cache", () => {
+  it("returns a fresh cache hit without fetching", async () => {
+    const h = harness({ cache: [entry(CDX, new Date(1_700_000_000_000 - 1000))] });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.source).toBe("cache");
+    expect(text(r.body)).toBe("cached");
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("refetches a 7-day entry once it is older than 7 days", async () => {
+    const old = new Date(1_700_000_000_000 - SEVEN_DAYS_MS - 1);
+    const h = harness({ cache: [entry(CDX, old)], routes: () => new Response("fresh") });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.source).toBe("network");
+    expect(text(r.body)).toBe("fresh");
+  });
+
+  it("treats forever entries as always fresh", async () => {
+    const h = harness({ cache: [entry(CDX, new Date(0))] });
+    expect((await waybackGet(CDX, { ttl: "forever" }, h.deps)).source).toBe("cache");
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("returns before any cache write runs, then writes on the scheduled task", async () => {
+    const h = harness({ routes: () => new Response("[]", { headers: { "content-type": "application/json" } }) });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.source).toBe("network");
+    expect(h.writes).toHaveLength(0); // nothing written yet
+    expect(h.scheduled).toHaveLength(1);
+    await h.scheduled[0]!.task();
+    expect(h.writes).toEqual([
+      { key: cacheKey(CDX), requestUrl: CDX, status: 200, contentType: "application/json", finalUrl: CDX, body: new TextEncoder().encode("[]") },
+    ]);
+  });
+
+  it("caches a definitive 404", async () => {
+    const h = harness({ routes: () => new Response("", { status: 404 }) });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.status).toBe(404);
+    expect(h.scheduled).toHaveLength(1);
+  });
+
+  it("does not cache other 4xx answers but returns them", async () => {
+    const h = harness({ routes: () => new Response("Blocked Site Error", { status: 403 }) });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.status).toBe(403);
+    expect(h.scheduled).toHaveLength(0);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("keeps working when the cache read fails", async () => {
+    const h = harness({ routes: () => new Response("net") });
+    const broken: CacheStore = { read: async () => { throw new Error("neon down"); }, write: async () => {} };
+    const r = await waybackGet(CDX, { ttl: "7d" }, { ...h.deps, cache: broken });
+    expect(r.source).toBe("network");
+  });
+
+  it("works with the cache disabled", async () => {
+    const h = harness({ routes: () => new Response("net") });
+    const r = await waybackGet(CDX, { ttl: "7d" }, { ...h.deps, cache: null });
+    expect(r.source).toBe("network");
+    expect(h.scheduled).toHaveLength(0);
+  });
+
+  it("never exposes a Blob URL in its result", async () => {
+    const h = harness({ cache: [entry(CDX, new Date())] });
+    const r = await waybackGet(CDX, { ttl: "forever" }, h.deps);
+    expect(Object.keys(r).sort()).toEqual(["body", "contentType", "finalUrl", "source", "status"]);
+  });
+});
+
+describe("waybackGet: retries", () => {
+  it("honours Retry-After on 429, then succeeds", async () => {
+    const h = harness({ routes: (_u, n) => (n === 1 ? new Response("", { status: 429, headers: { "retry-after": "7" } }) : new Response("ok")) });
+    const r = await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(r.source).toBe("network");
+    expect(h.sleeps).toEqual([7000]);
+  });
+
+  it("makes at most 4 attempts by default with exponential backoff", async () => {
+    const h = harness({ routes: () => new Response("", { status: 503 }) });
+    await expect(waybackGet(CDX, { ttl: "7d" }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(h.calls).toHaveLength(4);
+    expect(h.sleeps).toEqual([2000, 4000, 8000]);
+  });
+
+  it("makes at most 2 attempts with maxAttempts: 2 (lookup mode)", async () => {
+    const h = harness({ routes: () => new Response("", { status: 502 }) });
+    await expect(waybackGet(CDX, { ttl: "7d", maxAttempts: 2 }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(h.calls).toHaveLength(2);
+    expect(h.sleeps).toHaveLength(1);
+  });
+
+  it("retries network errors too", async () => {
+    const h = harness({ routes: (_u, n) => (n === 1 ? Promise.reject(new TypeError("fetch failed")) : new Response("ok")) });
+    expect((await waybackGet(CDX, { ttl: "7d" }, h.deps)).source).toBe("network");
+    expect(h.calls).toHaveLength(2);
+  });
+
+  it("falls back to a stale entry when the Archive keeps failing", async () => {
+    const stale = entry(CDX, new Date(0), "old but good");
+    const h = harness({ cache: [stale], routes: () => new Response("", { status: 500 }) });
+    const r = await waybackGet(CDX, { ttl: "7d", maxAttempts: 2 }, h.deps);
+    expect(r.source).toBe("stale");
+    expect(text(r.body)).toBe("old but good");
+  });
+
+  it("does not wait for a Retry-After that would cross the deadline", async () => {
+    const h = harness({ routes: () => new Response("", { status: 429, headers: { "retry-after": "30" } }) });
+    const deadline = createDeadline(5_000, { now: h.now, setTimer: () => ({ clear() {} }) });
+    await expect(waybackGet(CDX, { ttl: "7d", deadline, maxAttempts: 2 }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(h.sleeps).toEqual([]);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("does not start a request when the deadline can't fit one", async () => {
+    const stale = entry(CDX, new Date(0));
+    const h = harness({ cache: [stale] });
+    const deadline = createDeadline(1_000, { now: h.now, setTimer: () => ({ clear() {} }) });
+    const r = await waybackGet(CDX, { ttl: "7d", deadline }, h.deps);
+    expect(r.source).toBe("stale");
+    expect(h.calls).toHaveLength(0);
+  });
+});
+
+describe("waybackGet: hosts, redirects, headers", () => {
+  it.each(["https://example.com/", "https://web.archive.org.evil.com/", "https://web.archive.org:8443/", "ftp://web.archive.org/"])(
+    "refuses non-Archive URL %s",
+    async (url) => {
+      const h = harness();
+      await expect(waybackGet(url, { ttl: "7d" }, h.deps)).rejects.toThrow(/Internet Archive|URL/);
+      expect(h.calls).toHaveLength(0);
+    },
+  );
+
+  it("follows redirects within the Archive and reports the final URL", async () => {
+    const ID = "https://web.archive.org/web/2008id_/http://example.com/";
+    const FINAL = "https://web.archive.org/web/20080615120000id_/http://example.com/";
+    const h = harness({ routes: (url) => (url === ID ? new Response(null, { status: 302, headers: { location: FINAL } }) : new Response("<html>")) });
+    const r = await waybackGet(ID, { ttl: "7d" }, h.deps);
+    expect(r.finalUrl).toBe(FINAL);
+    expect(h.calls.map((c) => c.url)).toEqual([ID, FINAL]);
+  });
+
+  it("never follows a redirect off the Archive", async () => {
+    const h = harness({ routes: () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } }) });
+    await expect(waybackGet(CDX, { ttl: "7d" }, h.deps)).rejects.toBeInstanceOf(ArchiveUnavailableError);
+    expect(h.calls.map((c) => c.url)).toEqual([CDX]);
+  });
+
+  it("sends the descriptive Revenant User-Agent", async () => {
+    const h = harness();
+    await waybackGet(CDX, { ttl: "7d" }, h.deps);
+    expect(h.calls[0]!.headers["user-agent"]).toBe(UA);
+  });
+
+  it("getRawCapture caches 14-digit timestamps forever", async () => {
+    const url = rawCaptureUrl("20080615120000", "http://example.com/");
+    const h = harness({ cache: [entry(url, new Date(0), "<html>old</html>")] });
+    const r = await getRawCapture("20080615120000", "http://example.com/", {}, h.deps);
+    expect(r.source).toBe("cache");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Limiter
+// ---------------------------------------------------------------------------
+
+describe("createLimiter", () => {
+  it("never runs more than 3 requests at once", async () => {
+    let inFlight = 0;
+    let max = 0;
+    const limiter = createLimiter(3, 0, async () => {}, Date.now);
+    const task = () =>
+      limiter(async () => {
+        inFlight++;
+        max = Math.max(max, inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight--;
+      });
+    await Promise.all(Array.from({ length: 12 }, task));
+    expect(max).toBe(3);
+  });
+
+  it("spaces request starts on each slot by the minimum delay, without delaying callers", async () => {
+    let t = 0;
+    const starts: number[] = [];
+    const limiter = createLimiter(1, 1000, async (ms) => { t += ms; }, () => t);
+    const results = await Promise.all(
+      [1, 2, 3].map((i) =>
+        limiter(async () => {
+          starts.push(t);
+          t += 100; // the request itself takes 100 ms
+          return i;
+        }),
+      ),
+    );
+    expect(results).toEqual([1, 2, 3]);
+    expect(starts).toEqual([0, 1000, 2000]);
+  });
+
+  it("propagates task errors and keeps the slot usable", async () => {
+    const limiter = createLimiter(1, 0, async () => {}, Date.now);
+    await expect(limiter(async () => { throw new Error("x"); })).rejects.toThrow("x");
+    await expect(limiter(async () => 42)).resolves.toBe(42);
+  });
+});
+
+describe("helpers", () => {
+  it("parses Retry-After seconds and dates", () => {
+    expect(parseRetryAfter("5", 0)).toBe(5000);
+    expect(parseRetryAfter(new Date(10_000).toUTCString(), 4_000)).toBe(6000);
+    expect(parseRetryAfter("soon", 0)).toBeNull();
+    expect(parseRetryAfter(null, 0)).toBeNull();
+  });
+
+  it("backs off exponentially with jitter, capped at 30 s", () => {
+    expect(backoffMs(0, () => 1)).toBe(2000);
+    expect(backoffMs(0, () => 0)).toBe(1000);
+    expect(backoffMs(3, () => 1)).toBe(16000);
+    expect(backoffMs(10, () => 1)).toBe(30000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The real cache store: Neon schema (PGlite) + fake private Blob
+// ---------------------------------------------------------------------------
+
+describe("createCacheStore", () => {
+  function fakeBlob() {
+    const blobs = new Map<string, Uint8Array>();
+    const order: string[] = [];
+    const client: BlobClient = {
+      put: async (pathname, body, options) => {
+        order.push("put");
+        expect(options).toEqual({ access: "private", addRandomSuffix: true, contentType: "application/octet-stream" });
+        const url = `https://s.private.blob.vercel-storage.com/${pathname}-r4nd0m`;
+        blobs.set(url, new Uint8Array(body));
+        return { url };
+      },
+      get: async (url) => (blobs.has(url) ? { statusCode: 200, stream: new Response(new Uint8Array(blobs.get(url)!)).body } : null),
+      del: async (url) => void blobs.delete(url),
+    };
+    return { client, blobs, order };
+  }
+
+  it("uploads the body before writing the row, and reads both back", async () => {
+    const db = await migratedPglite();
+    const blob = fakeBlob();
+    const sql = pgliteSql(db);
+    const orderedSql: typeof sql = (s, ...p) => (blob.order.push("upsert"), sql(s, ...p));
+    const store = createCacheStore(orderedSql, blob.client);
+    const body = new TextEncoder().encode("[[\"timestamp\"]]");
+    await store.write({ key: "k1", requestUrl: CDX, status: 200, contentType: "application/json", finalUrl: CDX, body });
+    expect(blob.order).toEqual(["put", "upsert"]);
+    const read = await createCacheStore(sql, blob.client).read("k1");
+    expect(read).toMatchObject({ key: "k1", status: 200, contentType: "application/json", finalUrl: CDX });
+    expect(read?.body).toEqual(body);
+  });
+
+  it("treats a row whose blob is gone as a miss", async () => {
+    const db = await migratedPglite();
+    const blob = fakeBlob();
+    const store = createCacheStore(pgliteSql(db), blob.client);
+    await store.write({ key: "k2", requestUrl: CDX, status: 200, contentType: null, finalUrl: CDX, body: new Uint8Array([1]) });
+    blob.blobs.clear();
+    expect(await store.read("k2")).toBeNull();
+  });
+
+  it("a failed upload leaves no row behind", async () => {
+    const db = await migratedPglite();
+    const failing: BlobClient = { ...fakeBlob().client, put: async () => { throw new Error("blob down"); } };
+    const store = createCacheStore(pgliteSql(db), failing);
+    await expect(store.write({ key: "k3", requestUrl: CDX, status: 200, contentType: null, finalUrl: CDX, body: new Uint8Array([1]) })).rejects.toThrow("blob down");
+    expect((await db.query("select 1 from wayback_cache")).rows).toHaveLength(0);
+  });
+});
+
+describe("defaults", () => {
+  it("a cache outage at the store level is logged by the scheduler, not thrown to the caller", async () => {
+    const warn = vi.fn();
+    const h = harness({ routes: () => new Response("ok") });
+    const store: CacheStore = { read: async () => null, write: async () => { throw new Error("blob down"); } };
+    const { runAfterResponse } = await import("@/lib/background");
+    const r = await waybackGet(CDX, { ttl: "7d" }, { ...h.deps, cache: store, schedule: (label, task) => runAfterResponse(label, task, { after: () => { throw new Error("no scope"); }, warn }) });
+    expect(r.source).toBe("network");
+    await new Promise((res) => setTimeout(res, 0));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});

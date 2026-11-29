@@ -327,6 +327,44 @@ export function checkFetchTarget(raw: string): NormalizeResult {
 }
 
 // ---------------------------------------------------------------------------
+// Wayback CDX query (Requirement 6.1, wayback-etiquette.md)
+// ---------------------------------------------------------------------------
+
+export const CDX_ENDPOINT = "https://web.archive.org/cdx/search/cdx";
+export const CDX_FIELDS = "timestamp,original,statuscode,mimetype,digest";
+
+/** host + path + query, without the scheme (CDX matching ignores the scheme). */
+export function cdxTarget(normalizedUrl: string, withTrailingSlash = false): string {
+  const u = new URL(normalizedUrl);
+  const path = withTrailingSlash && u.pathname !== "/" && !u.pathname.endsWith("/") ? `${u.pathname}/` : u.pathname;
+  return `${u.host}${path === "/" ? "" : path}${u.search}`;
+}
+
+/**
+ * Builds the CDX query for one URL. Always bounded: a positive limit returns
+ * the oldest rows, a negative limit the newest (e.g. -50).
+ */
+export function cdxQueryUrl(normalizedUrl: string, opts: { limit: number; withTrailingSlash?: boolean }): string {
+  if (!Number.isInteger(opts.limit) || opts.limit === 0) throw new RangeError("CDX limit must be a non-zero integer");
+  const params = [
+    `url=${encodeURIComponent(cdxTarget(normalizedUrl, opts.withTrailingSlash))}`,
+    "matchType=exact",
+    "output=json",
+    `fl=${CDX_FIELDS}`,
+    "filter=statuscode:200",
+    "collapse=digest",
+    `limit=${opts.limit}`,
+  ];
+  return `${CDX_ENDPOINT}?${params.join("&")}`;
+}
+
+/** Raw capture URL: the original bytes, without the Wayback toolbar or link rewriting. */
+export function rawCaptureUrl(timestamp: string, originalUrl: string): string {
+  if (!/^\d{1,14}$/.test(timestamp)) throw new RangeError(`bad Wayback timestamp ${timestamp}`);
+  return `https://web.archive.org/web/${timestamp}id_/${originalUrl}`;
+}
+
+// ---------------------------------------------------------------------------
 // Slugs for /tomb/[slug] (Requirement 3)
 // ---------------------------------------------------------------------------
 
