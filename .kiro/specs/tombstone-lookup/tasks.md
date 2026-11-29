@@ -40,15 +40,15 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ] 4.5 Apply the migrations to the Neon database with the Neon MCP (or `npm run db:migrate`) and log it in `KIRO_USAGE.md`. This waits until the Neon database exists and the Neon MCP is signed in.
   - _Requirements: 8.3, 9.3_
 
-- [ ] 5. URL normalization and target blocking (`lib/url.ts`, pure, client-safe)
-  - [ ] 5.1 Implement `isBlockedIp` for the IPv4 and IPv6 CIDRs in `security.md`, including the IPv4-mapped form and bracketed literals, and `isBlockedHost`.
-  - [ ] 5.2 Implement `normalizeUrl`, following the steps in the design, returning `NormalizeResult`.
-  - [ ] 5.3 Write unit tests in `tests/lib/url.test.ts`:
+- [x] 5. URL normalization and target blocking (`lib/url.ts`, pure, client-safe)
+  - [x] 5.1 Implement `isBlockedIp` for the IPv4 and IPv6 CIDRs in `security.md`, including the IPv4-mapped form and bracketed literals, and `isBlockedHost`. Also blocked: the other reserved ranges (TEST-NETs, 198.18/15, 192.0.0/24), NAT64 (`64:ff9b::/96`) and IPv4-compatible forms of blocked IPv4, plus IPv6 site-local, multicast, documentation and discard ranges.
+  - [x] 5.2 Implement `normalizeUrl`, following the steps in the design, returning `NormalizeResult`. The query is filtered segment by segment so the remaining params keep their exact encoding; all trailing host dots are stripped, which keeps the function idempotent.
+  - [x] 5.3 Write unit tests in `tests/lib/url.test.ts`:
     - Each normalization rule and each rejection code.
     - `example.com:80` is read as host plus port.
     - `http://2130706433/`, `http://0x7f.1/` and `http://[::ffff:127.0.0.1]/` are blocked.
     - IDN hosts are converted to punycode.
-  - [ ] 5.4 Write property tests P1–P5 in `tests/lib/url.property.test.ts`, with the messy-input and blocked-IP generators.
+  - [x] 5.4 Write property tests P1–P5 in `tests/lib/url.property.test.ts`, with the messy-input and blocked-IP generators. P5 covers every blocked IPv4 CIDR in 10 notations (dotted, decimal, hex, octal, short forms, IPv4-mapped, NAT64) plus the ULA, link-local, loopback and unspecified IPv6 ranges, over 1,000 runs.
   - _Requirements: 1.1–1.10, 2.1–2.6, 14.1_
 
 - [ ] 6. Slug (`lib/url.ts`)
