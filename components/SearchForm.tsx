@@ -59,7 +59,7 @@ export function SearchForm({ initialValue = "" }: { initialValue?: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="min-h-11 rounded-lg bg-ectoplasm px-6 py-2 font-semibold text-night transition-colors duration-150 hover:bg-bone disabled:cursor-wait disabled:opacity-80"
+          className="min-h-11 rounded-lg bg-ectoplasm px-6 py-2 font-semibold text-night transition-[background-color] duration-150 hover:bg-bone disabled:cursor-wait disabled:opacity-80"
         >
           {pending ? "Digging…" : "Find its grave"}
         </button>

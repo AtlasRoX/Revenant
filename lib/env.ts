@@ -81,6 +81,12 @@ export interface Env {
   blobConfigured(): boolean;
   /** Like blobConfigured(), but warns once in development and throws in production when missing. */
   blobEnabled(): boolean;
+  /**
+   * The read-write token, when set. Passed explicitly to @vercel/blob because the SDK
+   * otherwise prefers OIDC, and `vercel link` writes a VERCEL_OIDC_TOKEN that the
+   * store may not accept for the development environment (403 / "OIDC is not enabled").
+   */
+  blobToken(): string | undefined;
   /** HMAC key for rate-limit IP hashing, or null when missing in development. */
   rateLimitSecret(): string | null;
   isProduction(): boolean;
@@ -131,6 +137,9 @@ export function createEnv(
       if (blobConfigured()) return true;
       missing("BLOB_READ_WRITE_TOKEN (or VERCEL_OIDC_TOKEN + BLOB_STORE_ID)", "Wayback cache is disabled");
       return false;
+    },
+    blobToken() {
+      return nonEmpty(source, "BLOB_READ_WRITE_TOKEN") ?? undefined;
     },
     rateLimitSecret() {
       const secret = nonEmpty(source, "RATE_LIMIT_SECRET");

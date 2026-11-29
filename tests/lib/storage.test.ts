@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { deleteObject, getObject, putObject, STORED_CONTENT_TYPE, type BlobClient, type PutOptions } from "@/lib/storage";
+import { describe, expect, it, vi } from "vitest";
+import { createVercelBlob, deleteObject, getObject, putObject, STORED_CONTENT_TYPE, type BlobClient, type PutOptions } from "@/lib/storage";
 
 function fakeBlob() {
   const store = new Map<string, Uint8Array>();
@@ -23,6 +23,31 @@ function fakeBlob() {
   };
   return { client, puts, store };
 }
+
+const sdk = vi.hoisted(() => ({
+  put: vi.fn(async (pathname: string) => ({ url: `https://s.private.blob.vercel-storage.com/${pathname}-x` })),
+  get: vi.fn(async () => null),
+  del: vi.fn(async () => {}),
+}));
+vi.mock("@vercel/blob", () => sdk);
+
+describe("createVercelBlob credentials", () => {
+  it("passes BLOB_READ_WRITE_TOKEN explicitly so a local VERCEL_OIDC_TOKEN can't take over", async () => {
+    const client = createVercelBlob(() => "vercel_blob_rw_test");
+    await client.put("p", Buffer.from([1]), { access: "private", addRandomSuffix: true, contentType: STORED_CONTENT_TYPE });
+    await client.get("u", { access: "private" });
+    await client.del("u");
+    expect(sdk.put).toHaveBeenLastCalledWith("p", expect.any(Buffer), expect.objectContaining({ access: "private", token: "vercel_blob_rw_test" }));
+    expect(sdk.get).toHaveBeenLastCalledWith("u", { access: "private", token: "vercel_blob_rw_test" });
+    expect(sdk.del).toHaveBeenLastCalledWith("u", { token: "vercel_blob_rw_test" });
+  });
+
+  it("leaves credentials to the SDK (OIDC) when there is no read-write token", async () => {
+    const client = createVercelBlob(() => undefined);
+    await client.get("u", { access: "private" });
+    expect(sdk.get).toHaveBeenLastCalledWith("u", { access: "private" });
+  });
+});
 
 describe("storage", () => {
   it("always stores privately, with a random suffix and as octet-stream", async () => {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { del, get, put } from "@vercel/blob";
+import { env } from "./env";
 
 /**
  * The one place that talks to Vercel Blob (tech.md). The store is PRIVATE:
@@ -13,9 +14,9 @@ import { del, get, put } from "@vercel/blob";
  *   sent by our own routes;
  * - returned URLs go into database rows only, never into an API response.
  *
- * Credentials are resolved by the SDK: token, then OIDC (VERCEL_OIDC_TOKEN +
- * BLOB_STORE_ID), then BLOB_READ_WRITE_TOKEN. We never read or pass the OIDC
- * token ourselves, so the SDK can refresh it.
+ * Credentials: the SDK's order is explicit token, then OIDC (VERCEL_OIDC_TOKEN +
+ * BLOB_STORE_ID), then BLOB_READ_WRITE_TOKEN. We pass BLOB_READ_WRITE_TOKEN
+ * explicitly when it exists (see createVercelBlob) and never touch the OIDC token.
  */
 
 export const STORED_CONTENT_TYPE = "application/octet-stream";
@@ -32,11 +33,24 @@ export interface BlobClient {
   del(url: string): Promise<void>;
 }
 
-export const vercelBlob: BlobClient = {
-  put: (pathname, body, options) => put(pathname, body, options),
-  get: (url, options) => get(url, options),
-  del: (url) => del(url),
-};
+/**
+ * The real client. When BLOB_READ_WRITE_TOKEN is set it is passed explicitly, since an
+ * explicit token always wins in the SDK; otherwise the SDK uses OIDC (VERCEL_OIDC_TOKEN +
+ * BLOB_STORE_ID), which we never read or pass ourselves so it can refresh itself.
+ */
+export function createVercelBlob(token: () => string | undefined = () => env.blobToken()): BlobClient {
+  const auth = () => {
+    const t = token();
+    return t ? { token: t } : {};
+  };
+  return {
+    put: (pathname, body, options) => put(pathname, body, { ...options, ...auth() }),
+    get: (url, options) => get(url, { ...options, ...auth() }),
+    del: (url) => del(url, auth()),
+  };
+}
+
+export const vercelBlob: BlobClient = createVercelBlob();
 
 export async function putObject(pathname: string, body: Uint8Array, client: BlobClient = vercelBlob): Promise<{ url: string }> {
   const result = await client.put(pathname, Buffer.from(body.buffer, body.byteOffset, body.byteLength), {
