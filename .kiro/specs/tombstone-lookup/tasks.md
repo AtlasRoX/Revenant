@@ -8,11 +8,11 @@ Rules for every task:
 
 The order puts the demo path first. By task 17, `GET /api/lookup` works end to end; by task 21, the tombstone page does.
 
-- [ ] 1. Tooling and test setup
+- [x] 1. Tooling and test setup
   - [x] 1.1 Scaffold Next.js 16.4.6 (App Router, TypeScript, Tailwind v4, ESLint, npm), connect to `AtlasRoX/Revenant`, make the repo public. Commit `2545009`.
-  - [ ] 1.2 Add `noUncheckedIndexedAccess: true` to `tsconfig.json`; `strict` is already on.
-  - [ ] 1.3 Install runtime dependencies `undici tldts p-limit cheerio @neondatabase/serverless @vercel/blob server-only` and dev dependencies `vitest fast-check vite-tsconfig-paths`.
-  - [ ] 1.4 Add `vitest.config.ts` (node environment, `tests/**/*.test.ts`, tsconfig paths, `passWithNoTests`), plus the `test`, `test:watch` and `typecheck` (`tsc --noEmit`) scripts.
+  - [x] 1.2 Add `noUncheckedIndexedAccess: true` to `tsconfig.json`; `strict` is already on.
+  - [x] 1.3 Install runtime dependencies `undici tldts p-limit cheerio @neondatabase/serverless @vercel/blob server-only` and dev dependencies `vitest fast-check vite-tsconfig-paths`. `@types/node` was bumped to ^24 for Vitest 5's peer range, and an `overrides` entry pins `zod` ^4.6.6 under `@vercel/cli-config` to fix GHSA-mrhx-c7xc-m3w5 without downgrading `@vercel/blob`.
+  - [x] 1.4 Add `vitest.config.ts` (node environment, `tests/**/*.test.ts`, tsconfig paths, `passWithNoTests`), plus the `test`, `test:watch` and `typecheck` (`tsc --noEmit`) scripts.
   - _Requirements: 14.5_
 
 - [ ] 2. Env config
