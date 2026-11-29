@@ -165,11 +165,11 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - _Requirements: 9.3_
 
 - [ ] 17. Lookup API route (`app/api/lookup/route.ts`)
-  - [ ] 17.1 Implement `GET`:
+  - [x] 17.1 Implement `GET`. The handler lives in `lib/lookup-api.ts` so it can be tested with injected dependencies; the route file only wires it up. Request headers and URL are read before the `try`, because under Cache Components touching the request during prerendering throws a bail-out signal that Next.js must receive (found by `next build`):
     - `maxDuration = 30` only. With Cache Components there's no `runtime` or `dynamic` export; reading the request makes the route dynamic.
     - Read the client IP, rate-limit, normalize, call `lookup` with `schedule: runAfterResponse`, and return 200 JSON with `Cache-Control: no-store`.
     - Map errors to 400 and 429 (`Retry-After`); anything else is a generic 500.
-  - [ ] 17.2 Write route tests with stubbed `lookup` and `hitRateLimit`: the 200 shape, including `archive: "unavailable"`; missing `url`; each normalize code; 429 with the header; 500 with a generic message.
+  - [x] 17.2 Write route tests with stubbed `lookup` and `hitRateLimit`: the 200 shape, including `archive: "unavailable"`; missing `url`; each normalize code; 429 with the header; 500 with a generic message.
   - [ ] 17.3 Checkpoint: `npm run lint` and `npm run build` pass. With `npm run dev`, a single call to `/api/lookup?url=geocities.com` returns a full result; if Neon or Blob isn't configured yet, the cache stays off and the response is still correct.
   - _Requirements: 9.1–9.8_
 
