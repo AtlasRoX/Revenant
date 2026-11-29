@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--output-dir", "docs/screenshots"]
+    },
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp@latest"],
+      "autoApprove": ["resolve-library-id", "query-docs"]
+    },
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch", "--user-agent=Revenant/0.1 (+https://github.com/AtlasRoX/Revenant)", "--allowed-hosts", "web.archive.org", "archive.org"],
+      "env": { "PYTHONIOENCODING": "utf-8" }
+    },
+    "neon": { "url": "https://mcp.neon.tech/mcp?secrets=none" },
+    "vercel": { "url": "https://mcp.vercel.com" },
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": { "Authorization": "Bearer ${GITHUB_MCP_TOKEN}" }
+    },
+    "revenant": {
+      "command": "node",
+      "args": ["mcp/dist/index.js"],
+      "env": { "REVENANT_API_URL": "http://localhost:3000" },
+      "disabled": true
+    }
+  }
+}

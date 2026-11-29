@@ -10,7 +10,8 @@ Items marked *(added)* are not in plan section 9 but are needed by the rules in 
 ```
 /
   .kiro/
-    steering/    product.md tech.md structure.md design-system.md wayback-etiquette.md security.md
+    steering/    product.md tech.md structure.md design-system.md wayback-etiquette.md security.md mcp-usage.md
+    settings/    mcp.json (workspace MCP servers)
     specs/       tombstone-lookup/ exhumation-crawler/ asset-harvest/ reborn-mode/ dead-link-seance/ revenant-mcp/
     hooks/       test-on-save, a11y-on-component-save, readme-on-spec-change, kiro-usage-log
   app/
@@ -24,6 +25,7 @@ Items marked *(added)* are not in plan section 9 but are needed by the rules in 
     api/jobs/[id]/step/route.ts  Run next job chunk
     api/seance/route.ts          Dead-link scan
     api/export/[slug]/route.ts   ZIP download (added)
+    api/mcp/route.ts             Remote MCP server, Streamable HTTP via mcp-handler (added)
   proxy.ts                       Routes by host: app origin vs content origin (added; see below)
   lib/
     wayback.ts crawler.ts rewrite.ts harvest.ts reborn.ts a11y.ts status.ts
@@ -52,7 +54,12 @@ Use the optional catch-all `[[...path]]` so `/r/[slug]` itself resolves.
 - **Services**: `lib/`, one module per concern. Server-only (see `tech.md`). Pure logic (URL math, rewriting, scoring) is kept separate from I/O so it can be tested without mocks.
 - **Components**: `components/`, one component per file. Feature components at the top level, primitives in `components/ui/`.
 - **Tests**: `tests/`, mirroring source paths (`lib/rewrite.ts` → `tests/lib/rewrite.test.ts`).
-- **MCP server**: `mcp/`. Calls the deployed Revenant HTTP API (`REVENANT_API_URL`). It must not import from `app/` or hold database or Claude secrets.
+- **MCP server**, two entry points with the same tool, resource and prompt names:
+  - `mcp/`: the stdio package (`npx revenant-mcp`, built to `mcp/dist/index.js`). It calls the Revenant HTTP API at `REVENANT_API_URL`. It must not import from `app/` or hold database or Claude secrets.
+  - `app/api/mcp/route.ts`: remote Streamable HTTP via `mcp-handler`. It calls `lib/` directly and goes through the same rate limiter and SSRF guard as the other API routes.
+  - Tool definitions that both share live in `lib/mcp/` (pure schemas and descriptions only).
+- **MCP config**: `.kiro/settings/mcp.json` (workspace servers, no secrets). How to use them is in `.kiro/steering/mcp-usage.md`.
+- **Screenshots**: `docs/screenshots/`, written by the Playwright MCP.
 - **DB schema**: `supabase/migrations/`. Tables from plan section 8: `sites`, `pages`, `assets`, `jobs`, `wayback_cache`.
 
 ## Naming

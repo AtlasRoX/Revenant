@@ -161,11 +161,28 @@ ZIP of the static site via JSZip. Stretch: deploy buttons.
 |---|---|
 | `check_link(url)` | Status label |
 | `resurrect_link(url, date?)` | Best archived URL |
-| `fix_links(markdown)` | Patched text |
-| `exhume_site(url)` | Starts a job, returns the Revenant URL |
+| `fix_links(markdown)` | Patched text + diff |
+| `get_tombstone(url)` | Lookup result (status, born, died, prime, timeline) |
+| `exhume_site(url)` | Starts a job, returns job id + Revenant URL |
+| `job_status(jobId)` | Phase, progress, recent log lines |
+| `scan_repo_docs(repo)` | Dead links in a GitHub repo's README and `docs/**/*.md` (max 50 files) |
 
-- Transport: stdio. Ship as `npx revenant-mcp`.
+| Resource | Contents |
+|---|---|
+| `tombstone://{slug}` | Tombstone for a site |
+| `site://{slug}/pages` | Pages of a resurrected site |
+
+| Prompt | Does |
+|---|---|
+| `fix-dead-links` | Scan a doc or repo and propose patched links |
+| `resurrect-site` | Look up a URL, then exhume it and report progress |
+
+- Transports:
+  - **stdio:** `npx revenant-mcp`, which calls the Revenant HTTP API.
+  - **Remote Streamable HTTP:** `/api/mcp` on the app, built with `mcp-handler` (v2, on MCP SDK v2).
+- Same per-IP rate limits and SSRF guard as the HTTP API.
 - Demo: add it to Kiro and ask "fix dead links in this README".
+- Stretch: package as a Kiro Power.
 
 ### H. Ethics
 - `noindex` on all resurrected pages.
@@ -230,7 +247,7 @@ revenant/
 | Processing | cheerio, axe-core, JSZip, p-limit |
 | AI | Claude API (latest Sonnet) |
 | Tests | Vitest + fast-check |
-| MCP | `@modelcontextprotocol/sdk` |
+| MCP | `@modelcontextprotocol/server` v2 (stdio) + `mcp-handler` v2 (`/api/mcp`) |
 
 Free tiers cover hosting and data. Cap Reborn at ~10 pages per site to keep LLM cost low.
 
@@ -247,8 +264,8 @@ Free tiers cover hosting and data. Cap Reborn at ~10 pages per site to keep LLM 
 | Steering | `product.md`, `tech.md`, `structure.md`, `design-system.md`, `wayback-etiquette.md` |
 | Specs | One per feature: requirements (EARS), design, tasks |
 | Hooks | Tests on save; a11y lint on component save; README sync on spec change; types/tests for new API routes |
-| MCP (used) | Playwright or fetch MCP to test resurrected pages; GitHub MCP |
-| MCP (built) | Revenant MCP, demoed inside Kiro |
+| MCP (used) | Workspace servers in `.kiro/settings/mcp.json`, used as defined in `.kiro/steering/mcp-usage.md`: Context7 (docs before code), Neon (migrations, debugging), fetch (Wayback fixtures), Playwright (UI checks + screenshots), Vercel (previews, logs), GitHub (issue per spec, release) |
+| MCP (built) | Revenant MCP (stdio + remote `/api/mcp`), dogfooded on this repo's docs and demoed inside Kiro |
 | Property-based testing | fast-check on URL normalize/rewrite (e.g. rewrite is idempotent; never points outside the domain) |
 | Custom agent | "Archivist" agent; Kiro powers if available |
 | Evidence | `KIRO_USAGE.md`: daily notes, best prompts, screenshots, spec vs vibe-coding comparison |

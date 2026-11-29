@@ -50,5 +50,9 @@ Every fetch of a user-supplied URL (live status check, Dead-Link Séance links, 
 ## Other
 - Supabase service-role key is server-only. Enable Row Level Security on all tables; the browser never talks to Supabase directly.
 - Storage keys come from database IDs, never from raw request paths (no path traversal via `[[...path]]`).
-- Rate-limit `GET /api/lookup`, `POST /api/jobs` and `POST /api/seance` per IP. Counters live in the Supabase table `rate_limits (ip, bucket, window_start, count)`, where `ip` holds a SHA-256 hash of the client IP, never the raw address. No in-memory limits: serverless instances don't share memory.
+- **MCP:**
+  - `/api/mcp` and the stdio package expose the same operations as the HTTP API, so the same rules apply: every URL argument goes through `normalizeUrl` and `safe-fetch`, and every call counts against the `mcp` rate-limit bucket.
+  - Tool results that contain archived or fetched text label it as untrusted third-party content, because the calling agent may otherwise treat it as instructions.
+  - `scan_repo_docs` reads public GitHub content only and is capped at 50 files.
+- Rate-limit `GET /api/lookup`, `POST /api/jobs`, `POST /api/seance` and `/api/mcp` per IP. Counters live in the Supabase table `rate_limits (ip, bucket, window_start, count)`, where `ip` holds a SHA-256 hash of the client IP, never the raw address. No in-memory limits: serverless instances don't share memory.
 - Every resurrected site links to the disclaimer and takedown page. Sites are unlisted (unguessable slug) by default.

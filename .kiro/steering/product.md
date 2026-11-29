@@ -39,7 +39,22 @@ Dead sites break citations, articles, papers, READMEs and docs. Small businesses
 - **D. Two modes.** *Faithful*: original look, cleaned and hosted, old scripts sandboxed. *Reborn*: Claude rebuilds each page (max ~10 per site) as semantic, responsive, accessible Tailwind HTML. Keeps all original text, invents nothing, writes alt text. Shows a **fidelity score** (text overlap with the original) and an **accessibility score** (axe-core violations before and after).
 - **E. Export.** ZIP of the static site (JSZip). Stretch: one-click deploy buttons.
 - **F. Dead-Link Séance.** Input a page URL, pasted markdown, or a GitHub README URL. Extracts and checks every link, then finds the archived copy closest to the date each dead link was cited. Outputs patched markdown or a copyable diff. Stretch: find a live successor page.
-- **G. Revenant MCP server.** Stdio server shipped as `npx revenant-mcp` with tools `check_link(url)`, `resurrect_link(url, date?)`, `fix_links(markdown)`, `exhume_site(url)`. Demo: add it to Kiro and ask it to fix dead links in a README.
+- **G. Revenant MCP server.** Two transports with one set of tools:
+  - **stdio:** `npx revenant-mcp`, which calls the Revenant HTTP API at `REVENANT_API_URL`.
+  - **Remote Streamable HTTP:** `/api/mcp` on the app, built with `mcp-handler`.
+  - **Tools:**
+    - `check_link(url)`: status label.
+    - `resurrect_link(url, date?)`: best archived URL.
+    - `fix_links(markdown)`: patched text plus a diff.
+    - `get_tombstone(url)`: the lookup result.
+    - `exhume_site(url)`: starts a job and returns its id and Revenant URL.
+    - `job_status(jobId)`: phase, progress and recent log lines.
+    - `scan_repo_docs(repo)`: dead links in a GitHub repo's README and `docs/**/*.md`, capped at 50 files.
+  - **Resources:** `tombstone://{slug}` and `site://{slug}/pages`.
+  - **Prompts:** `fix-dead-links` and `resurrect-site`.
+  - **Safety:** the same per-IP rate limits and SSRF guard as the HTTP API.
+  - **Demo:** add it to Kiro and ask it to fix the dead links in a README.
+  - **Stretch:** package it as a Kiro Power.
 - **H. Ethics.** `noindex` on every resurrected page, owner/research disclaimer, takedown link, private (unlisted) preview by default, polite Wayback usage (see `wayback-etiquette.md`).
 
 ## Judging criteria we optimize for (20% each)

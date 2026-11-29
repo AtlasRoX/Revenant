@@ -18,7 +18,7 @@ inclusion: always
 | Concurrency | p-limit |
 | AI | Claude API (`@anthropic-ai/sdk`), latest Sonnet, model ID from env |
 | Tests | Vitest + fast-check |
-| MCP | `@modelcontextprotocol/sdk`, stdio transport |
+| MCP | `@modelcontextprotocol/server` v2 (stdio via `@modelcontextprotocol/server/stdio`) for `mcp/`; `mcp-handler` v2 for the remote `/api/mcp` route; `zod` v4 for tool schemas. `mcp-handler` 2.x requires SDK v2; don't mix it with `@modelcontextprotocol/sdk` 1.x |
 | HTML sanitizing (app UI only) | `isomorphic-dompurify` |
 | SSRF-safe HTTP | `undici` (`Agent` with a custom `connect.lookup` for DNS pinning in `lib/safe-fetch.ts`) |
 | Domain parsing | `tldts` (registrable domain via the Public Suffix List) |
