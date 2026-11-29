@@ -292,6 +292,40 @@ export function normalizeUrl(input: string): NormalizeResult {
   return { ok: true, url: out };
 }
 
+/**
+ * Validates a URL as a fetch target against Requirement 2 without rewriting it
+ * (no tracking-param or trailing-slash changes), dropping only the fragment.
+ * Used for every redirect hop: normalizing hops would turn a `/dir` → `/dir/`
+ * redirect into a loop.
+ */
+export function checkFetchTarget(raw: string): NormalizeResult {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return fail("INVALID_URL", "That doesn't look like a website address.");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return fail("UNSUPPORTED_SCHEME", "Only http and https addresses can be fetched.");
+  }
+  if (url.username !== "" || url.password !== "") {
+    return fail("INVALID_URL", "Addresses with a username or password aren't supported.");
+  }
+  if (url.port !== "" && url.port !== "80" && url.port !== "443") {
+    return fail("BLOCKED_TARGET", "Only the standard web ports (80 and 443) are allowed.");
+  }
+  const host = url.hostname.replace(/\.+$/, "");
+  if (host === "") return fail("INVALID_URL", "That address has no domain name.");
+  if (host !== url.hostname) url.hostname = host;
+  if (isBlockedHost(url.hostname)) {
+    return fail("BLOCKED_TARGET", "That address points to a private or local network, which Revenant can't visit.");
+  }
+  url.hash = "";
+  const out = url.toString();
+  if (out.length > MAX_URL_LENGTH) return fail("INVALID_URL", "That address is too long.");
+  return { ok: true, url: out };
+}
+
 // ---------------------------------------------------------------------------
 // Slugs for /tomb/[slug] (Requirement 3)
 // ---------------------------------------------------------------------------

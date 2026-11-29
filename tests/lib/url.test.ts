@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkFetchTarget,
   decodeSlug,
   encodeSlug,
   isBlockedHost,
@@ -143,6 +144,25 @@ describe("parseIPv6", () => {
 
   it.each([":1", "1:::2", "1::2::3", "12345::", "1:2:3:4:5:6:7:8:9", "::1.2.3"])("rejects %s", (text) => {
     expect(parseIPv6(text)).toBeNull();
+  });
+});
+
+describe("checkFetchTarget (redirect hops)", () => {
+  it("validates without rewriting path or query", () => {
+    expect(ok(checkFetchTarget("http://example.com/dir/?utm_source=x#frag"))).toBe("http://example.com/dir/?utm_source=x");
+  });
+
+  it.each([
+    ["ftp://example.com/", "UNSUPPORTED_SCHEME"],
+    ["http://user@example.com/", "INVALID_URL"],
+    ["not a url", "INVALID_URL"],
+    ["http://example.com:8443/", "BLOCKED_TARGET"],
+    ["http://127.0.0.1/", "BLOCKED_TARGET"],
+    ["http://0x7f.1/", "BLOCKED_TARGET"],
+    ["http://localhost./", "BLOCKED_TARGET"],
+    ["http://[::ffff:10.0.0.1]/", "BLOCKED_TARGET"],
+  ])("%s → %s", (input, expected) => {
+    expect(code(checkFetchTarget(input))).toBe(expected);
   });
 });
 

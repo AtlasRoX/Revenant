@@ -62,16 +62,16 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 7.2 Write unit tests with a fake clock: remaining time, `canFit` at the margin edge, the signal aborting at the deadline.
   - _Requirements: 9.6, 9.7_
 
-- [ ] 8. SSRF-guarded fetch (`lib/safe-fetch.ts`)
-  - [ ] 8.1 Implement `guardedLookup`: resolve all addresses, reject if any is blocked, support both `all: true` and single-address callbacks, and filter by family.
-  - [ ] 8.2 Implement `safeFetch`:
+- [x] 8. SSRF-guarded fetch (`lib/safe-fetch.ts`)
+  - [x] 8.1 Implement `guardedLookup`: resolve all addresses, reject if any is blocked, support both `all: true` and single-address callbacks, and filter by family.
+  - [x] 8.2 Implement `safeFetch`:
     - undici `fetch` with an `Agent({ connect: { lookup: guardedLookup } })` as the dispatcher.
-    - Manual redirects (max 5), each hop normalized and checked again.
+    - Manual redirects (max 5), each hop checked again with `checkFetchTarget` (validated, not normalized, so `/dir` → `/dir/` redirects don't loop).
     - 10 s timeout, 5 MB byte-counted limit, the Revenant User-Agent, and no cookies or auth headers.
     - The error-code mapping from the design.
-  - [ ] 8.3 Write unit tests for `guardedLookup` with fake DNS (blocked address, mixed public and private, both callback shapes, family filtering), and extend P5 to cover it.
-  - [ ] 8.4 Write unit tests for `safeFetch` with a fake `fetch`: a redirect to `http://127.0.0.1` is rejected, redirects stop at the limit, oversized bodies are cut off, timeouts are reported, and each undici error maps correctly.
-  - [ ] 8.5 Write the **loopback SSRF test**. Start an HTTP server on `127.0.0.1` and have fake DNS map `public.test` to it. `safeFetch("http://public.test/")` must reject with `BLOCKED_TARGET`, and the server must record zero connections.
+  - [x] 8.3 Write unit tests for `guardedLookup` with fake DNS (blocked address, mixed public and private, both callback shapes, family filtering), and extend P5 to cover it.
+  - [x] 8.4 Write unit tests for `safeFetch` with a fake `fetch`: a redirect to `http://127.0.0.1` is rejected, redirects stop at the limit, oversized bodies are cut off, timeouts are reported, and each undici error maps correctly.
+  - [x] 8.5 Write the **loopback SSRF test**. Start an HTTP server on `127.0.0.1` and have fake DNS map `public.test` to it. `safeFetch("http://public.test/")` must reject with `BLOCKED_TARGET`, and the server must record zero connections. A control test shows that an unguarded lookup does reach the same server (1 connection), so the zero is meaningful.
   - _Requirements: 2.7, 2.8, 4.1, 14.1_
 
 - [ ] 9. Server plumbing

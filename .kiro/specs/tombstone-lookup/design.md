@@ -124,7 +124,7 @@ function safeFetch(url: string, opts?: SafeFetchOptions, deps?: SafeFetchDeps): 
   - Fails with `ENOTFOUND` on an empty result. Fails with a `BLOCKED_TARGET` error if **any** address is blocked.
   - Otherwise returns the checked addresses in the shape the caller asked for: an array when `options.all` is set, which Node's happy-eyeballs connect uses, or a single `(address, family)` pair.
   - The socket can only connect to an address the guard approved, so DNS rebinding can't swap in a private IP after the check. Pooled connections were all checked when they opened. TLS still verifies against the hostname.
-- **Redirects:** `redirect: "manual"`; at most 5 hops. Each `Location` is resolved against the current URL and passed through `normalizeUrl` before the next request.
+- **Redirects:** `redirect: "manual"`; at most 5 hops. Each `Location` is resolved against the current URL and checked with `checkFetchTarget` (in `lib/url.ts`) before the next request. That function applies every rejection rule from Requirement 2, but doesn't rewrite the path or query. Normalizing hops would strip the trailing slash from a `/dir` → `/dir/` redirect and loop.
 - **Limits:** the timeout is `AbortSignal.any([AbortSignal.timeout(10_000), opts.signal])` and covers headers and body. The body stream is read with a byte counter and cancelled above 5 MB (`TOO_LARGE`). undici decodes `gzip`, `deflate` and `br` itself.
 - **Headers:** the Revenant User-Agent, `Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.8`, no cookies or auth headers.
 - **Error mapping:** undici throws `TypeError("fetch failed")` with a `cause`, which maps as follows:
