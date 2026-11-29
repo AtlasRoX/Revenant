@@ -387,7 +387,7 @@ These are beyond what the scaffold installs, so `tech.md` requires a reason for 
 - `@neondatabase/serverless`: Postgres on Neon (`neon()` over HTTP in the app, `Client` over WebSockets in the migration runner).
 - `@vercel/blob`: private Blob storage (`put`, `get`, `del`).
 - `server-only`: makes a client import of a server module fail the build.
-- Dev only: `vitest`, `fast-check`, `vite-tsconfig-paths`.
+- Dev only: `vitest`, `fast-check`. Vite 8 resolves tsconfig paths natively, so no paths plugin is needed.
 
 ### New env vars (added to `.env.example`)
 - `CDX_MAX_ROWS=10000`: row limit for the main CDX query.
