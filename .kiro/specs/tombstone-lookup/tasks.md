@@ -57,9 +57,9 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 6.3 Write property test P6: the round trip on normalized messy inputs; plus `decodeSlug` never throws on arbitrary strings and only returns URLs that are normalized and allowed.
   - _Requirements: 3.1–3.4, 14.1_
 
-- [ ] 7. Deadline (`lib/deadline.ts`)
-  - [ ] 7.1 Implement `createDeadline(ms, now?)` with `signal`, `remaining()` and `canFit(ms)`, using the 500 ms safety margin.
-  - [ ] 7.2 Write unit tests with a fake clock: remaining time, `canFit` at the margin edge, the signal aborting at the deadline.
+- [x] 7. Deadline (`lib/deadline.ts`)
+  - [x] 7.1 Implement `createDeadline(ms, deps?)` with `signal`, `remaining()`, `canFit(ms)`, `expired()` and `dispose()`, using the 500 ms safety margin. The clock and timer can be injected; the timer is `unref`'d.
+  - [x] 7.2 Write unit tests with a fake clock: remaining time, `canFit` at the margin edge, the signal aborting at the deadline.
   - _Requirements: 9.6, 9.7_
 
 - [ ] 8. SSRF-guarded fetch (`lib/safe-fetch.ts`)
