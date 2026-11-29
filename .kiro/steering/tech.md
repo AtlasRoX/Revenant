@@ -21,6 +21,8 @@ inclusion: always
 | MCP | `@modelcontextprotocol/sdk`, stdio transport |
 | HTML sanitizing (app UI only) | `isomorphic-dompurify` |
 | SSRF-safe HTTP | `undici` (`Agent` with a custom `connect.lookup` for DNS pinning in `lib/safe-fetch.ts`) |
+| Domain parsing | `tldts` (registrable domain via the Public Suffix List) |
+| Background work | `after()` from `next/server`, wrapped by `lib/background.ts`. Cache writes and other non-urgent I/O never block a response |
 
 Use npm. Do not add other dependencies without stating why in the spec's design doc.
 

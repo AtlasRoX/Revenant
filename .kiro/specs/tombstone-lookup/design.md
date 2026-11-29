@@ -53,6 +53,7 @@ sequenceDiagram
 | `lib/deadline.ts` | pure | `Deadline` helper: remaining time, `canFit(ms)`, `signal` |
 | `lib/safe-fetch.ts` | server-only | SSRF-guarded GET: undici `Agent` with pinned DNS, manual redirects, limits |
 | `lib/wayback.ts` | server-only | Polite, cached, deadline-aware client for archive.org |
+| `lib/background.ts` | server-only | `runAfterResponse(label, task)`: schedules work after the response with `after()` from `next/server` |
 | `lib/status.ts` | server-only | `checkLive(url)` → `LiveObservation` |
 | `lib/lookup.ts` | server-only | `lookup(url)` orchestration and partial results |
 | `lib/rate-limit.ts` | server-only | `hitRateLimit(ip, bucket, limit)` via Supabase RPC on `rate_limits` |
@@ -154,7 +155,7 @@ function getRawCapture(ts: string, originalUrl: string, opts: WaybackOptions, de
   - Before each request or wait, `deadline.canFit(...)` is checked. A request needs at least 1.5 s; a wait needs its own length. If it doesn't fit, the client stops trying.
   - Each request's timeout is min(20 s, `deadline.remaining()`).
 - **Redirects:** `redirect: "manual"`, at most 5 hops, each hop must stay on an allowlisted host. `finalUrl` records where the client ended up, which gives the real timestamp for `id_` captures.
-- **Store:** on 2xx or 404, write the body to Storage at `wayback/{key[0..2]}/{key}` and upsert the row.
+- **Store (never blocks the response):** on 2xx or 404, `waybackGet` returns the response right away. It then hands the cache write to `deps.schedule`, which by default is `runAfterResponse` from `lib/background.ts`. The write uploads the body to Storage at `wayback/{key[0..2]}/{key}` first, then upserts the `wayback_cache` row, so a row never points at a missing body. A failure in either step is caught and logged with the cache key, and is never thrown.
 - **Fallback:** when attempts end without a usable response, return the preloaded stale body with `source: "stale"`. With no row, throw `ArchiveUnavailableError`.
 - **Cache outage:** if Supabase is unreachable, log a warning and continue without the cache.
 - **CDX URL:** `cdxQueryUrl(normalizedUrl, { limit })` builds the query from Requirement 6.1. The `url` parameter is host + path + query without the scheme, encoded with `encodeURIComponent`.
@@ -165,6 +166,15 @@ function getRawCapture(ts: string, originalUrl: string, opts: WaybackOptions, de
   4. If the extra query fails or doesn't fit, keep the first batch; `truncated` stays `true`.
   5. `source` is the main query's source.
 
+### Background work (`lib/background.ts`)
+```ts
+function runAfterResponse(label: string, task: () => Promise<void>): void;
+```
+- Wraps `task` so that a rejection is caught and logged as `console.warn("[background]", label, err)`.
+- Schedules the wrapped task with `after()` from `next/server`. On Vercel, `after()` keeps the function alive until the task finishes, using `waitUntil`, without delaying the response.
+- `after()` throws when called outside a request scope, for example in a script. In that case `runAfterResponse` falls back to `void wrapped()` (fire-and-forget).
+- Unit tests never import this module. They inject a fake `schedule` that collects tasks, so a test can check that the response came back before any write ran, and then run the collected tasks itself.
+
 ### Live checker (`lib/status.ts`)
 ```ts
 type LiveObservation =
@@ -172,7 +182,10 @@ type LiveObservation =
   | { kind: "response"; status: number; finalUrl: string; contentType: string | null; text: string | null; nameservers: string[] };
 function checkLive(url: string, deps?): Promise<LiveObservation>;
 ```
-- Runs `safeFetch(url)` (10 s) and `resolveNsWalk(host)` concurrently. `resolveNsWalk` uses a `dns.promises.Resolver({ timeout: 3000, tries: 1 })`. It queries the host, then each parent domain until it gets an answer or reaches the TLD. It returns `[]` on failure. The live check never exceeds about 10 s, well inside the 20 s deadline.
+- Runs `safeFetch(url)` (10 s) and `resolveNs(registrableDomain(host))` concurrently. The live check never exceeds about 10 s, well inside the 20 s deadline.
+  - `registrableDomain` uses `getDomain()` from `tldts`, which reads the Public Suffix List: `www.foo.co.uk` → `foo.co.uk`.
+  - The nameserver query runs once, on that domain only, with a `dns.promises.Resolver({ timeout: 3000, tries: 1 })`. It returns `[]` on failure.
+  - *Optional (bug-bash day):* if the registrable domain has no NS answer, walk parent domains.
 - `text` is `visibleText(decodeBody(body, contentType))` when the content type is HTML or text; otherwise `null`.
 - When `safeFetch` throws `TOO_MANY_REDIRECTS`, the observation is `{ kind: "response", status: 310 }` with a synthetic code, so rule 5.4 applies (Dead, "Too many redirects").
 
@@ -289,7 +302,7 @@ function lookup(normalizedUrl: string, deps?): Promise<LookupResult>; // never t
   - A `<figure>` with a `<figcaption>` summary.
   - Bars are a flex row of `<div>`s with heights in percent of the maximum and `aria-hidden`. The prime bar uses `candle` and a "Prime" label.
   - Year labels appear every Nth year so they fit.
-  - A `<details><summary>Show as table</summary>` holds a real `<table>`.
+  - *Optional (bug-bash day):* a `<details><summary>Show as table</summary>` holding a real `<table>`. Until then, the figcaption summary plus a visually hidden list of "year: count" items give screen readers the data.
   - The bar row sits in a horizontally scrollable region with `tabIndex=0`, `role="region"` and `aria-label` when it overflows at 320px.
 - **`status-meta.ts`:** maps each status to `{ label, icon, colorClass }`, using the mapping in `design-system.md`. The icons are small inline SVG components, with no icon library.
 
@@ -334,6 +347,16 @@ alter table rate_limits enable row level security;
 --   security definer, set search_path = public
 ```
 
+### New dependencies
+These are beyond what the scaffold installs, so `tech.md` requires a reason for each:
+- `undici`: DNS pinning for SSRF (see `security.md`), and a `fetch` that Next.js doesn't patch.
+- `tldts`: registrable domain via the Public Suffix List, for the nameserver lookup. The crawler spec will reuse it for same-domain checks.
+- `p-limit`: the Wayback concurrency limit.
+- `cheerio`: visible-text extraction.
+- `@supabase/supabase-js`: the database and Storage client.
+- `server-only`: makes a client import of a server module fail the build.
+- Dev only: `vitest`, `fast-check`, `vite-tsconfig-paths`.
+
 ### New env vars (added to `.env.example`)
 - `CDX_MAX_ROWS=10000`: row limit for the main CDX query.
 - `POSSESSED_THRESHOLD=0.25`: similarity below this means Possessed.
@@ -371,7 +394,7 @@ These are checked with fast-check (`*.property.test.ts`).
 | P7 | For any generated capture list: `born` ≤ last good timestamp; `prime` lies within the first and last capture years; the counts sum to the capture count; every year in range is present | 7.5–7.7 |
 | P8 | `similarity(a, a) == 1` for non-empty token sets; `similarity(a, b) == similarity(b, a)`; the result is in [0, 1] | 5.5 |
 | P9 | `parseCdx` never throws on arbitrary JSON and returns only rows with 14-digit timestamps | 6.2 |
-| P10 | For any generated sequence of Wayback outcomes (status, latency, `Retry-After`), a lookup makes at most 2 attempts per request and never finishes after the deadline | 9.6, 9.7 |
+| P10 *(optional)* | For any generated sequence of Wayback outcomes (status, latency, `Retry-After`), a lookup makes at most 2 attempts per request and never finishes after the deadline. Example-based deadline tests cover 9.6–9.7 in the meantime | 9.6, 9.7 |
 
 **Generators:**
 - **Messy inputs:** `fc.webUrl({ withFragments: true, withQueryParameters: true })` decorated with mixed-case hosts, a missing scheme, surrounding whitespace, inserted tracking parameters, trailing slashes and default ports.
@@ -385,10 +408,11 @@ These are checked with fast-check (`*.property.test.ts`).
   - `guardedLookup` is tested directly with fake DNS: a blocked address, mixed public and private results, `all: true` versus single-address callbacks, and family filtering.
   - Redirect, size and error mapping are tested with a fake `fetch`.
   - One loopback test starts a local HTTP server on `127.0.0.1`. Fake DNS maps `public.test` to it, and the test asserts the server receives **zero** connections. This uses no external network.
-- **Fixtures** in `tests/fixtures/wayback/`: a CDX response with gap years, a header-only response, malformed rows, a truncated response, `id_` HTML for a normal page and for a parked page, and live HTML for a parked page, a possessed page and a windows-1252 page.
+- **Fixtures** in `tests/fixtures/wayback/`: a CDX response with gap years, a header-only response, malformed rows, a truncated response, `id_` HTML for a normal page and for a parked page, and live HTML for a parked page and a possessed page. *Optional:* a windows-1252 page to test charset decoding. Until it exists, a small inline byte array covers the meta-charset path.
 - **Classification tests:** one test per rule, plus ordering tests (a parked 404 is Parked; a private-resolving host is Buried; non-HTML 2xx is Alive).
 - **Wayback client tests:**
   - Cache and TTL: a cache hit skips the fetch; the TTLs are honored; a 404 is cached; a stale body is preloaded and returned on failure.
+  - Deferred writes: `waybackGet` resolves before any Storage or database write runs (checked with a fake `schedule`); running the scheduled task uploads the body before upserting the row; a failing upload or upsert is logged and never rejects.
   - Retries: `maxAttempts` defaults to 4 and is 2 in a lookup; a `Retry-After` longer than the remaining time is not waited for.
   - Limits: never more than 3 requests in flight; the delay between starts on each slot.
   - Other: the host allowlist; the User-Agent header.

@@ -136,7 +136,7 @@ Rules are evaluated in this order; the first match wins.
 **User story:** As a user, I want to see how active the site was over the years.
 
 1. WHEN captures exist, THE tomb page SHALL show a Timeline with one bar per year from `captureCountsByYear`, with the `prime` year visually highlighted and labelled "Prime".
-2. THE Timeline SHALL provide a text summary for screen readers (e.g. "1,204 captures from 2004 to 2013, peaking in 2008") and the same data as a table.
+2. THE Timeline SHALL provide a text summary for screen readers (e.g. "1,204 captures from 2004 to 2013, peaking in 2008") and the per-year counts in a form screen readers can read. A visible "Show as table" view is optional.
 3. WHERE `countsTruncated` is true, THE Timeline SHALL state that counts cover only the first `CDX_MAX_ROWS` captures.
 4. THE Timeline SHALL be usable at 320px wide.
 5. WHILE `prefers-reduced-motion: reduce` is set, THE Timeline SHALL NOT animate.
