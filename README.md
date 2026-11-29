@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Revenant
 
-## Getting Started
+The web forgets. Revenant remembers.
 
-First, run the development server:
+Paste a dead website URL. Revenant finds it in the Internet Archive, rebuilds it, can modernize it, and hosts it live again. Built with [Kiro](https://kiro.dev) for Kiroween 2026 (Resurrection category).
+
+## Features
+
+| Feature | Spec | Status | Tasks |
+|---|---|---|---|
+| Tombstone lookup | `.kiro/specs/tombstone-lookup/` | in progress | 1/22 |
+
+## Setup
+
+Requirements: Node.js 22 or newer, npm, and the [Vercel CLI](https://vercel.com/docs/cli) (`npm i -g vercel`).
+
+1. **Install dependencies:** `npm install`.
+2. **Create storage in Vercel.** In the Vercel dashboard, open the project and go to **Storage**:
+   - **Create Database → Neon** and connect it to the project. This adds `DATABASE_URL`.
+   - **Create Blob store**, choose **Private**, and connect it to the project. You can't change a store's access mode later. Connecting the store sets `BLOB_STORE_ID`, and Vercel provides an OIDC token. A `BLOB_READ_WRITE_TOKEN` is only needed for running outside Vercel; tick "Add a read-write token env var" if you want one.
+3. **Pull the env vars locally:** run `vercel link`, then `vercel env pull .env.local`. Add the remaining values from `.env.example` (for example `RATE_LIMIT_SECRET`, generated with `openssl rand -hex 32`).
+4. **Create the tables:** `npm run db:migrate`. It applies `db/migrations/*.sql` in order and records each file in `schema_migrations`, so running it again is safe.
+5. **Run it:** `npm run dev`, then open <http://localhost:3000>.
+
+Without `DATABASE_URL` or Blob credentials, development still runs: the Wayback cache and the rate limiter turn off with a warning. Production requires both.
+
+## Tests
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm test           # Vitest + fast-check
+npm run typecheck
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Tests never call the network. Wayback responses come from `tests/fixtures/wayback/`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it's built
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Specs, steering docs, hooks and MCP config live in [`.kiro/`](.kiro). [`KIRO_USAGE.md`](KIRO_USAGE.md) logs how each Kiro feature was used.
 
-## Learn More
+## License
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[MIT](LICENSE)

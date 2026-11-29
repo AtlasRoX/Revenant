@@ -205,8 +205,8 @@ Browser (Next.js UI)
   Services: wayback.ts (CDX, id_ fetch, cache) · crawler.ts · rewrite.ts
             harvest.ts · reborn.ts (LLM) · a11y.ts · status.ts
         │
-  Postgres: Supabase or Neon (jobs, sites, pages, assets)
-  Storage:  Vercel Blob or Supabase Storage (HTML + assets)
+  Postgres: Neon via @neondatabase/serverless (jobs, sites, pages, assets, wayback_cache, rate_limits)
+  Storage:  Vercel Blob, private store (HTML + assets + cached Wayback bodies)
   LLM:      Claude API (Reborn, successor search)
 ```
 
@@ -242,8 +242,8 @@ revenant/
 | Framework | Next.js App Router + TypeScript |
 | Styling | Tailwind |
 | Hosting | Vercel |
-| Database | Supabase or Neon Postgres |
-| File storage | Vercel Blob or Supabase Storage |
+| Database | Neon Postgres (`@neondatabase/serverless`), added from Vercel → Storage |
+| File storage | Vercel Blob, **private** store (`@vercel/blob`), added from Vercel → Storage |
 | Processing | cheerio, axe-core, JSZip, p-limit |
 | AI | Claude API (latest Sonnet) |
 | Tests | Vitest + fast-check |

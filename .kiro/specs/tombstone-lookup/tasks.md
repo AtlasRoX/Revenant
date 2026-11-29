@@ -11,16 +11,16 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
 - [ ] 1. Tooling and test setup
   - [x] 1.1 Scaffold Next.js 16.4.6 (App Router, TypeScript, Tailwind v4, ESLint, npm), connect to `AtlasRoX/Revenant`, make the repo public. Commit `2545009`.
   - [ ] 1.2 Add `noUncheckedIndexedAccess: true` to `tsconfig.json`; `strict` is already on.
-  - [ ] 1.3 Install runtime dependencies `undici tldts p-limit cheerio @supabase/supabase-js server-only` and dev dependencies `vitest fast-check vite-tsconfig-paths`.
+  - [ ] 1.3 Install runtime dependencies `undici tldts p-limit cheerio @neondatabase/serverless @vercel/blob server-only` and dev dependencies `vitest fast-check vite-tsconfig-paths`.
   - [ ] 1.4 Add `vitest.config.ts` (node environment, `tests/**/*.test.ts`, tsconfig paths, `passWithNoTests`), plus the `test`, `test:watch` and `typecheck` (`tsc --noEmit`) scripts.
   - _Requirements: 14.5_
 
 - [ ] 2. Env config
-  - [ ] 2.1 Write `lib/env.ts`: typed and validated, with defaults for `CDX_MAX_ROWS`, `POSSESSED_THRESHOLD`, `LOOKUP_RATE_LIMIT`, `LOOKUP_DEADLINE_MS`, `WAYBACK_MAX_CONCURRENCY`, `WAYBACK_MIN_DELAY_MS`, `SUPABASE_STORAGE_BUCKET` and `REVENANT_REPO_URL`.
-    - Supabase values and `RATE_LIMIT_SECRET` are read lazily through their own getters.
-    - When those are missing, development logs one warning and disables the cache or limiter; production throws. This lets the lookup run locally before Supabase is set up.
+  - [ ] 2.1 Write `lib/env.ts`: typed and validated, with defaults for `CDX_MAX_ROWS`, `POSSESSED_THRESHOLD`, `LOOKUP_RATE_LIMIT`, `LOOKUP_DEADLINE_MS`, `WAYBACK_MAX_CONCURRENCY`, `WAYBACK_MIN_DELAY_MS` and `REVENANT_REPO_URL`.
+    - `DATABASE_URL`, the Blob credentials and `RATE_LIMIT_SECRET` are read lazily through their own getters. `blobConfigured()` accepts `BLOB_READ_WRITE_TOKEN`, or the Vercel OIDC pair `VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`.
+    - When those are missing, development logs one warning and disables the cache or limiter; production throws. This lets the lookup run locally before Neon and Blob are set up.
   - [ ] 2.2 Write `.env.example` with every variable and a one-line comment each.
-  - [ ] 2.3 Write `tests/lib/env.test.ts` covering defaults, invalid numbers, and missing Supabase values in development versus production.
+  - [ ] 2.3 Write `tests/lib/env.test.ts` covering defaults, invalid numbers, Blob credentials (token only, OIDC only, neither), and missing Neon or Blob values in development versus production.
   - _Requirements: 8.5_
 
 - [ ] 3. Theme base and security headers
@@ -30,10 +30,14 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [ ] 3.4 In `next.config.ts`, add the app CSP (`'unsafe-eval'` in development only), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy`. Check with `npm run build`.
   - _Requirements: 11.1, 13.8_
 
-- [ ] 4. Supabase migrations
-  - [ ] 4.1 Write `supabase/migrations/0001_wayback_cache.sql` (table, RLS, private `revenant` bucket).
-  - [ ] 4.2 Write `supabase/migrations/0002_rate_limits.sql`: the table `(ip, bucket, window_start, count)`, RLS, and the `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)` function as `security definer` with a pinned `search_path`.
-  - [ ] 4.3 Add a README "Setup" section: create a Supabase project, run both migrations in the SQL editor, fill in `.env.local`.
+- [ ] 4. Neon migrations
+  - [ ] 4.1 Write `db/migrations/0001_wayback_cache.sql` (the table only; no RLS, no bucket).
+  - [ ] 4.2 Write `db/migrations/0002_rate_limits.sql`: the table `(ip, bucket, window_start, count)` and the plpgsql function `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)`, without `security definer`.
+  - [ ] 4.3 Write `scripts/db-migrate.ts` and the `db:migrate` npm script. It uses a `Client` from `@neondatabase/serverless` over WebSockets, creates `schema_migrations`, and applies unrecorded files in filename order, each in its own transaction. Unit-test it with a fake `Client`.
+  - [x] 4.4 Add a README "Setup" section:
+    - In the Vercel dashboard → Storage, add Neon and a **Private** Blob store, and connect both to the project.
+    - Run `vercel env pull .env.local`, then `npm run db:migrate`.
+  - [ ] 4.5 Apply the migrations to the Neon database with the Neon MCP (or `npm run db:migrate`) and log it in `KIRO_USAGE.md`. This waits until the Neon database exists and the Neon MCP is signed in.
   - _Requirements: 8.3, 9.3_
 
 - [ ] 5. URL normalization and target blocking (`lib/url.ts`, pure, client-safe)
@@ -72,8 +76,14 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
 
 - [ ] 9. Server plumbing
   - [ ] 9.1 Write `lib/background.ts`: `runAfterResponse(label, task)` with `after()` from `next/server`, fire-and-forget fallback outside a request scope, and errors caught and logged.
-  - [ ] 9.2 Write `lib/db.ts` (a lazy service-role client, or `null` when it's disabled in development) and `lib/storage.ts` (`putObject`, `getObject`).
-  - [ ] 9.3 Write unit tests: `runAfterResponse` runs the task and logs instead of throwing, both in the fallback path and with a rejecting task; the storage helpers work with a fake Supabase client.
+  - [ ] 9.2 Write `lib/db.ts` and `lib/storage.ts`.
+    - `lib/db.ts`: one lazy `neon(DATABASE_URL)` client, or `null` when it's disabled in development; tagged-template queries only; `getCacheRow` and `upsertCacheRow` with snake_case → camelCase mapping.
+    - `lib/storage.ts`: `putObject`, `getObject` and `deleteObject` over `@vercel/blob`, with `access: "private"`, `addRandomSuffix: true` and `contentType: "application/octet-stream"`.
+  - [ ] 9.3 Write unit tests with fake db/storage deps:
+    - `runAfterResponse` runs the task and logs instead of throwing, both in the fallback path and with a rejecting task.
+    - SQL values arrive as parameters, never in the query text; rows map correctly.
+    - `putObject` always sends the private, random-suffix, octet-stream options.
+    - `getObject` returns `null` for a missing blob.
   - _Requirements: 8.3_
 
 - [ ] 10. Wayback client (`lib/wayback.ts`)
@@ -150,8 +160,8 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - _Requirements: 4.2, 7.1–7.4, 9.1, 9.4–9.8, 14.6_
 
 - [ ] 16. Rate limiting (`lib/rate-limit.ts`)
-  - [ ] 16.1 Implement `hitRateLimit(ip, bucket, limit)`: HMAC-SHA-256 of the IP with `RATE_LIMIT_SECRET`, the `hit_rate_limit` RPC, fail-open with a warning on error or when disabled.
-  - [ ] 16.2 Write unit tests with a fake Supabase client: allowed, blocked with `retryAfter`, fail-open, the raw IP never sent, and a stable hash for the same IP and secret.
+  - [ ] 16.1 Implement `hitRateLimit(ip, bucket, limit)`: HMAC-SHA-256 of the IP with `RATE_LIMIT_SECRET`, ``sql`select * from hit_rate_limit(...)` ``, fail-open with a warning on error or when disabled.
+  - [ ] 16.2 Write unit tests with fake db deps: allowed, blocked with `retryAfter`, fail-open, the raw IP never sent as a parameter, and a stable hash for the same IP and secret.
   - _Requirements: 9.3_
 
 - [ ] 17. Lookup API route (`app/api/lookup/route.ts`)
@@ -160,7 +170,7 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
     - Read the client IP, rate-limit, normalize, call `lookup` with `schedule: runAfterResponse`, and return 200 JSON with `Cache-Control: no-store`.
     - Map errors to 400 and 429 (`Retry-After`); anything else is a generic 500.
   - [ ] 17.2 Write route tests with stubbed `lookup` and `hitRateLimit`: the 200 shape, including `archive: "unavailable"`; missing `url`; each normalize code; 429 with the header; 500 with a generic message.
-  - [ ] 17.3 Checkpoint: `npm run lint` and `npm run build` pass. With `npm run dev`, a single call to `/api/lookup?url=geocities.com` returns a full result; if Supabase isn't configured yet, the cache stays off and the response is still correct.
+  - [ ] 17.3 Checkpoint: `npm run lint` and `npm run build` pass. With `npm run dev`, a single call to `/api/lookup?url=geocities.com` returns a full result; if Neon or Blob isn't configured yet, the cache stays off and the response is still correct.
   - _Requirements: 9.1–9.8_
 
 - [ ] 18. Home page search

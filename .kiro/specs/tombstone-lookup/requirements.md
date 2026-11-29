@@ -92,7 +92,7 @@ Rules are evaluated in this order; the first match wins.
 
 1. THE system SHALL send all Wayback requests through `lib/wayback.ts`.
 2. WHEN a Wayback request is about to be sent, THE system SHALL first check `wayback_cache` and SHALL use a valid cached entry instead of sending the request.
-3. WHEN a Wayback request succeeds or returns a definitive 404, THE system SHALL store the response in `wayback_cache` (key = SHA-256 of the request URL, body in Supabase Storage).
+3. WHEN a Wayback request succeeds or returns a definitive 404, THE system SHALL store the response in `wayback_cache` in Neon (key = SHA-256 of the request URL), with the body in the private Vercel Blob store.
 4. THE system SHALL treat cached CDX responses as valid for 7 days and cached `id_` captures with a 14-digit timestamp as valid forever.
 5. THE system SHALL apply the concurrency, delay, User-Agent, timeout and retry rules in `wayback-etiquette.md`.
 6. IF the Archive fails after retries and a stale cached entry exists, THEN THE system SHALL use the stale entry.
@@ -110,7 +110,7 @@ Rules are evaluated in this order; the first match wins.
    - `similarity`: number from 0 to 1, or `null`
    - `bestSnapshotTs`: 14-digit Wayback timestamp or `null`
 2. IF `url` is missing or rejected by the Normalizer, THEN THE API SHALL return 400 with `{ error: { code, message } }`, using the codes from Requirement 2.
-3. IF a client exceeds `LOOKUP_RATE_LIMIT` requests per minute (default 10) from one IP, THEN THE API SHALL return 429 with a `Retry-After` header. THE API SHALL store rate-limit counters in the Supabase table `rate_limits (ip, bucket, window_start, count)`, with `ip` holding a SHA-256 hash of the client IP. THE API SHALL NOT keep rate-limit state in memory.
+3. IF a client exceeds `LOOKUP_RATE_LIMIT` requests per minute (default 10) from one IP, THEN THE API SHALL return 429 with a `Retry-After` header. THE API SHALL store rate-limit counters in the Neon table `rate_limits (ip, bucket, window_start, count)`, with `ip` holding an HMAC-SHA-256 of the client IP keyed with `RATE_LIMIT_SECRET`. THE API SHALL NOT keep rate-limit state in memory.
 4. IF the Archive is unreachable after the allowed retry and no cached history exists, THEN THE API SHALL return 200 with `born`, `died`, `prime` and `bestSnapshotTs` set to `null`, `captureCountsByYear` set to `{}`, `archive` set to `"unavailable"`, and the live status filled in.
 5. WHEN the Archive answers and there are no captures, THE API SHALL return 200 with `born`, `died`, `prime` and `bestSnapshotTs` set to `null`, `archive` set to `"ok"`, and the live status filled in.
 6. THE Lookup Service SHALL finish within a total deadline of 20 seconds (`LOOKUP_DEADLINE_MS`).

@@ -10,8 +10,8 @@ inclusion: always
 | Framework | Next.js App Router, TypeScript with `"strict": true` |
 | Styling | Tailwind CSS (v4, tokens via `@theme` in `app/globals.css`) |
 | Hosting | Vercel |
-| Database | Supabase Postgres (`@supabase/supabase-js`) |
-| File storage | Supabase Storage (resurrected HTML, assets, cached Wayback bodies) |
+| Database | Neon Postgres via `@neondatabase/serverless`: `neon()` over HTTP for app queries; `Client` over WebSockets only in `scripts/db-migrate.ts` |
+| File storage | Vercel Blob, **private store**, via `@vercel/blob` (resurrected HTML, assets, cached Wayback bodies) |
 | HTML processing | cheerio |
 | Accessibility scoring | axe-core |
 | Export | JSZip |
@@ -28,7 +28,10 @@ Use npm. Do not add other dependencies without stating why in the spec's design 
 
 ## Rules
 - **Server-only code lives in `lib/`.** Every module that touches secrets, the database, storage, the network or Claude starts with `import "server-only";`. Client components never import from these modules.
-- **No secrets client-side.** Only non-secret values may use the `NEXT_PUBLIC_` prefix. The Supabase service-role key and Claude key are read only in server code.
+- **No secrets client-side.** Only non-secret values may use the `NEXT_PUBLIC_` prefix. `DATABASE_URL`, the Blob credentials, `RATE_LIMIT_SECRET` and the Claude key are read only in server code.
+- **Parameterized SQL only.** Use the `neon()` tagged template (`` sql`... ${value}` ``) or `sql.query(text, [params])`. Never build SQL by concatenating strings. The only place raw SQL text runs is the migration runner, and only on files from `db/migrations/`.
+- **Database access lives in `lib/db.ts`**: one lazily created Neon client. It maps snake_case rows to camelCase types and is the only module that imports `@neondatabase/serverless` (apart from the migration script).
+- **Blob access lives in `lib/storage.ts`**: `putObject`, `getObject` and `deleteObject` over `@vercel/blob`, always `access: "private"`. It is the only module that imports `@vercel/blob`.
 - **Env vars are documented in `.env.example`** with a one-line comment each. Adding, renaming or removing an env var means updating `.env.example` in the same change. Read env through one typed, validated module (`lib/env.ts`) that fails fast on missing values.
 - **Every exported `lib/` function has unit tests.**
 - **URL logic has property-based tests** (fast-check): normalization, link rewriting, same-domain checks, slug generation, SSRF guard. Required properties include: rewrite is idempotent; rewritten internal links never point outside `/r/[slug]/`; normalize is idempotent.
@@ -50,4 +53,4 @@ Resurrection runs as step-wise jobs. `POST /api/jobs/[id]/step` does one chunk o
 axe-core needs a DOM. Running it in jsdom on the server is unreliable for some rules (e.g. `color-contrast`). Decide in the `reborn-mode` spec between jsdom on the server and running axe inside the sandboxed page on the content origin.
 
 ## Env vars (expected in `.env.example`)
-`NEXT_PUBLIC_APP_URL`, `CONTENT_ORIGIN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `REBORN_MAX_PAGES`, `STEP_BUDGET_MS`, `REVENANT_REPO_URL`, `WAYBACK_MAX_CONCURRENCY`, `WAYBACK_MIN_DELAY_MS`. The MCP package has its own `mcp/.env.example` with `REVENANT_API_URL`.
+`NEXT_PUBLIC_APP_URL`, `CONTENT_ORIGIN`, `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` (or Vercel OIDC: `VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`, set by Vercel when the store is connected), `RATE_LIMIT_SECRET`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `REBORN_MAX_PAGES`, `STEP_BUDGET_MS`, `REVENANT_REPO_URL`, `WAYBACK_MAX_CONCURRENCY`, `WAYBACK_MIN_DELAY_MS`. The MCP package has its own `mcp/.env.example` with `REVENANT_API_URL`.

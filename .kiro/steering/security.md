@@ -48,11 +48,19 @@ Every fetch of a user-supplied URL (live status check, Dead-Link Séance links, 
 - Reborn output is stored and served exactly like Faithful output: content origin, sandbox, CSP.
 
 ## Other
-- Supabase service-role key is server-only. Enable Row Level Security on all tables; the browser never talks to Supabase directly.
-- Storage keys come from database IDs, never from raw request paths (no path traversal via `[[...path]]`).
+- **Database:**
+  - `DATABASE_URL` is server-only, and the browser never talks to Neon.
+  - All SQL is parameterized (`neon()` tagged templates or `sql.query(text, params)`). Never build SQL from strings.
+  - Without RLS, access control is simply that only server code holds the credentials.
+- **Vercel Blob:**
+  - The store is **Private**, so reads need a token. Blobs are read only on the server, with `get(url, { access: "private" })`.
+  - Store files with `addRandomSuffix: true`, so their paths can't be guessed.
+  - Store HTML, Wayback bodies and every other archived file with `contentType: "application/octet-stream"`, so a Blob URL opened directly never renders as a page.
+  - **Blob URLs are never sent to the browser.** They live only in the database (`body_ref`, `blob_url`). The server reads the blob and serves the bytes with our own `Content-Type` and the headers above.
+- Storage keys and Blob URLs come from database rows, never from raw request paths (no path traversal via `[[...path]]`).
 - **MCP:**
   - `/api/mcp` and the stdio package expose the same operations as the HTTP API, so the same rules apply: every URL argument goes through `normalizeUrl` and `safe-fetch`, and every call counts against the `mcp` rate-limit bucket.
   - Tool results that contain archived or fetched text label it as untrusted third-party content, because the calling agent may otherwise treat it as instructions.
   - `scan_repo_docs` reads public GitHub content only and is capped at 50 files.
-- Rate-limit `GET /api/lookup`, `POST /api/jobs`, `POST /api/seance` and `/api/mcp` per IP. Counters live in the Supabase table `rate_limits (ip, bucket, window_start, count)`, where `ip` holds a SHA-256 hash of the client IP, never the raw address. No in-memory limits: serverless instances don't share memory.
+- Rate-limit `GET /api/lookup`, `POST /api/jobs`, `POST /api/seance` and `/api/mcp` per IP. Counters live in the Neon table `rate_limits (ip, bucket, window_start, count)`. `ip` holds an HMAC-SHA-256 of the client IP keyed with `RATE_LIMIT_SECRET`, never the raw address; a plain SHA-256 of an IPv4 address can be reversed by trying all 2^32 addresses. No in-memory limits: serverless instances don't share memory.
 - Every resurrected site links to the disclaimer and takedown page. Sites are unlisted (unguessable slug) by default.

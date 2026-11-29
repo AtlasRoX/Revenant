@@ -45,7 +45,7 @@ Build it from `REVENANT_REPO_URL` (default `https://github.com/AtlasRoX/Revenant
 
 ## Caching
 - Check `wayback_cache` before every request. Store every successful response (and definitive 404s) after it.
-- `key` = SHA-256 of the normalized request URL. `body_ref` points to the body in Supabase Storage. `fetched_at` records when.
+- `key` = SHA-256 of the normalized request URL. `body_ref` is the URL of the body in the private Vercel Blob store (stored as `application/octet-stream`, read server-side only). `fetched_at` records when.
 - Raw `id_` captures with a full 14-digit timestamp are immutable: cache forever.
 - CDX and Availability responses: reuse for 7 days.
 - If the Archive is down or rate-limiting, serve stale cache rather than fail. Demo sites are pre-warmed into the cache.

@@ -10,7 +10,7 @@ I/O functions take their dependencies (`fetch`, DNS, cache, clock, sleep) as a `
 
 The lookup never fails because of time or the Archive. It has a 20-second deadline. The live check always finishes within that time, and capture history comes from the Archive, from cache, or is reported as unavailable through the `archive` field.
 
-This is the first feature, so it also sets up the project base: Next.js scaffold, `lib/env.ts`, theme tokens and fonts, security headers, the Supabase migrations and the test setup.
+This is the first feature, so it also sets up the project base: Next.js scaffold, `lib/env.ts`, theme tokens and fonts, security headers, the Neon migrations and `npm run db:migrate`, and the test setup.
 
 ## Architecture
 
@@ -22,7 +22,7 @@ sequenceDiagram
   participant L as lib/lookup.ts
   participant S as lib/status.ts
   participant W as lib/wayback.ts
-  participant C as wayback_cache + Storage
+  participant C as wayback_cache (Neon) + Blob (private)
   U->>P: navigate (slug)
   P->>P: decodeSlug → notFound() if invalid
   P->>A: fetch ?url=normalizedUrl (client)
@@ -56,8 +56,11 @@ sequenceDiagram
 | `lib/background.ts` | server-only | `runAfterResponse(label, task)`: schedules work after the response with `after()` from `next/server` |
 | `lib/status.ts` | server-only | `checkLive(url)` → `LiveObservation` |
 | `lib/lookup.ts` | server-only | `lookup(url)` orchestration and partial results |
-| `lib/rate-limit.ts` | server-only | `hitRateLimit(ip, bucket, limit)` via Supabase RPC on `rate_limits` |
-| `lib/db.ts`, `lib/storage.ts`, `lib/env.ts` | server-only | Supabase client, Storage helpers, validated env |
+| `lib/rate-limit.ts` | server-only | `hitRateLimit(ip, bucket, limit)` via `select * from hit_rate_limit(...)` on Neon |
+| `lib/db.ts` | server-only | One lazy Neon client (`neon(DATABASE_URL)`), typed query helpers, snake_case → camelCase mapping |
+| `lib/storage.ts` | server-only | `putObject`, `getObject`, `deleteObject` over `@vercel/blob`, private access only |
+| `lib/env.ts` | server-only | Validated env, lazy getters for the database, Blob and the rate-limit secret |
+| `scripts/db-migrate.ts` | script | `npm run db:migrate`: applies `db/migrations/*.sql`, recorded in `schema_migrations` |
 | `app/api/lookup/route.ts` | route | Validation, rate limit, error mapping |
 | `app/page.tsx` + `components/SearchForm.tsx` | UI | Home search |
 | `app/tomb/[slug]/page.tsx` + `components/TombView.tsx` | UI | Slug decode, metadata, client fetch and states |
@@ -155,9 +158,9 @@ function getRawCapture(ts: string, originalUrl: string, opts: WaybackOptions, de
   - Before each request or wait, `deadline.canFit(...)` is checked. A request needs at least 1.5 s; a wait needs its own length. If it doesn't fit, the client stops trying.
   - Each request's timeout is min(20 s, `deadline.remaining()`).
 - **Redirects:** `redirect: "manual"`, at most 5 hops, each hop must stay on an allowlisted host. `finalUrl` records where the client ended up, which gives the real timestamp for `id_` captures.
-- **Store (never blocks the response):** on 2xx or 404, `waybackGet` returns the response right away. It then hands the cache write to `deps.schedule`, which by default is `runAfterResponse` from `lib/background.ts`. The write uploads the body to Storage at `wayback/{key[0..2]}/{key}` first, then upserts the `wayback_cache` row, so a row never points at a missing body. A failure in either step is caught and logged with the cache key, and is never thrown.
+- **Store (never blocks the response):** on 2xx or 404, `waybackGet` returns the response right away. It then hands the cache write to `deps.schedule`, which by default is `runAfterResponse` from `lib/background.ts`. The write first uploads the body with `putObject("wayback/{key}", body)`, which is private and uses `addRandomSuffix: true` and `application/octet-stream`. It then upserts the `wayback_cache` row with the returned Blob URL as `body_ref`, so a row never points at a missing body. A failure in either step is caught and logged with the cache key, and is never thrown.
 - **Fallback:** when attempts end without a usable response, return the preloaded stale body with `source: "stale"`. With no row, throw `ArchiveUnavailableError`.
-- **Cache outage:** if Supabase is unreachable, log a warning and continue without the cache.
+- **Cache outage:** if Neon or Blob is unreachable, or the cache is disabled in development, log a warning and continue without the cache.
 - **CDX URL:** `cdxQueryUrl(normalizedUrl, { limit })` builds the query from Requirement 6.1. The `url` parameter is host + path + query without the scheme, encoded with `encodeURIComponent`.
 - **`getCaptures`:**
   1. Run the main query.
@@ -268,9 +271,39 @@ function lookup(normalizedUrl: string, deps?): Promise<LookupResult>; // never t
 
 ### Rate limiting (`lib/rate-limit.ts`)
 - **Table:** `rate_limits (ip text, bucket text, window_start timestamptz, count int, primary key (ip, bucket, window_start))`. `bucket` is the limit name (`"lookup"`, later `"jobs"` and `"seance"`). Windows are fixed at 60 s.
-- **IP hashing:** `ip` = HMAC-SHA-256 of the client IP, keyed with `RATE_LIMIT_SECRET`. A plain SHA-256 of an IPv4 address can be reversed by trying all 2^32 addresses; the key prevents that. The raw IP is never sent to Supabase.
-- **RPC:** `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)` is `security definer` with a pinned `search_path`. It upserts the current window, increments `count` atomically, deletes that IP and bucket's windows older than 1 day, and returns `allowed` and `retry_after_seconds`.
-- **No in-memory state.** If Supabase errors, the limiter fails open and logs a warning, so a limiter outage doesn't take the demo down.
+- **IP hashing:** `ip` = HMAC-SHA-256 of the client IP, keyed with `RATE_LIMIT_SECRET`, as hex. A plain SHA-256 of an IPv4 address can be reversed by trying all 2^32 addresses; the key prevents that. The raw IP never leaves the function.
+- **Function:** `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)` is a plpgsql function, called with ``sql`select * from hit_rate_limit(${ip}, ${bucket}, ${limit}, 60)` ``. It upserts the current window, increments `count` atomically, deletes that IP and bucket's windows older than 1 day, and returns `allowed` and `retry_after_seconds`. There's no `security definer`: without RLS, the app role owns the tables.
+- **No in-memory state.** If Neon errors, or `DATABASE_URL` is missing in development, the limiter fails open and logs a warning, so a limiter outage doesn't take the demo down.
+
+### Database (`lib/db.ts`)
+```ts
+type Sql = ReturnType<typeof neon>;
+function getSql(): Sql | null;   // lazy neon(DATABASE_URL); null when the db is disabled in development
+interface WaybackCacheRow { key: string; requestUrl: string; status: number; contentType: string | null; finalUrl: string; bodyRef: string; fetchedAt: Date }
+function getCacheRow(sql: Sql, key: string): Promise<WaybackCacheRow | null>;
+function upsertCacheRow(sql: Sql, row: Omit<WaybackCacheRow, "fetchedAt">): Promise<void>;
+```
+- One client per process, created on first use with `neon(env.databaseUrl())` (HTTP, no connection to manage).
+- All queries are tagged templates; values are always `${…}` parameters.
+- Rows are mapped from snake_case to camelCase here and nowhere else.
+
+### Blob storage (`lib/storage.ts`)
+```ts
+function putObject(pathname: string, body: Uint8Array, deps?): Promise<{ url: string }>;
+function getObject(url: string, deps?): Promise<Uint8Array | null>;  // null when the blob is gone (get() returns null on 404)
+function deleteObject(url: string, deps?): Promise<void>;
+```
+- `putObject` always calls `put(pathname, body, { access: "private", addRandomSuffix: true, contentType: "application/octet-stream" })`. The real media type is stored in the database row and sent by our own routes.
+- `getObject` calls `get(url, { access: "private" })` and reads `result.stream` into bytes when `statusCode === 200`.
+- **Credentials:** the SDK resolves them itself, in this order: an explicit `token`, then OIDC (`VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`), then `BLOB_READ_WRITE_TOKEN`. `env.blobConfigured()` is true when either OIDC pair or the token is set. We never read or pass `VERCEL_OIDC_TOKEN` ourselves, because the SDK refreshes it.
+- Returned Blob URLs are stored only in database rows and are never put in an API response.
+
+### Migrations (`scripts/db-migrate.ts`, `npm run db:migrate`)
+- Reads `DATABASE_URL` and lists `db/migrations/*.sql` sorted by filename.
+- Opens one `Client` from `@neondatabase/serverless` over WebSockets. Node ≥ 22 has a global `WebSocket`, so no `ws` package is needed. The WebSocket `Client` is used because a migration file holds several statements, including a `$$`-quoted function body, and the HTTP `neon()` path runs one statement at a time.
+- Creates `schema_migrations (filename text primary key, applied_at timestamptz not null default now())` if it's missing.
+- For each file not yet recorded: `BEGIN`, run the file text, `insert into schema_migrations (filename) values ($1)`, `COMMIT`. A failure triggers `ROLLBACK` and stops with a non-zero exit code.
+- Prints each applied or skipped file. Run with `node --env-file=.env.local --experimental-strip-types scripts/db-migrate.ts`, or via the `db:migrate` script.
 
 ### UI
 - **`app/layout.tsx`:**
@@ -315,37 +348,35 @@ These are left to later specs: host routing in `proxy.ts` (Next ≥ 16, confirme
 
 ## Data models
 
-### `supabase/migrations/0001_wayback_cache.sql`
+### `db/migrations/0001_wayback_cache.sql`
 ```sql
-create table wayback_cache (
+create table if not exists wayback_cache (
   key          text primary key,          -- sha256(request url), hex
   request_url  text not null,
   status       int  not null,             -- 2xx or 404
-  content_type text,
+  content_type text,                      -- real media type; the blob itself is octet-stream
   final_url    text not null,             -- after archive.org redirects
-  body_ref     text not null,             -- storage path
+  body_ref     text not null,             -- private Vercel Blob URL; never sent to the browser
   fetched_at   timestamptz not null default now()
 );
-alter table wayback_cache enable row level security;  -- no policies: service role only
-insert into storage.buckets (id, name, public) values ('revenant', 'revenant', false)
-  on conflict (id) do nothing;
 ```
 Plan section 8 lists only `key, body_ref, fetched_at`. The columns `request_url`, `status`, `content_type` and `final_url` are added so a cached response can be replayed exactly, including the 404s and redirects the etiquette rules need.
 
-### `supabase/migrations/0002_rate_limits.sql`
+### `db/migrations/0002_rate_limits.sql`
 ```sql
-create table rate_limits (
-  ip           text not null,               -- HMAC-SHA-256 of client IP
-  bucket       text not null,               -- 'lookup', 'jobs', 'seance'
+create table if not exists rate_limits (
+  ip           text not null,               -- HMAC-SHA-256 of client IP (RATE_LIMIT_SECRET), hex
+  bucket       text not null,               -- 'lookup', 'jobs', 'seance', 'mcp'
   window_start timestamptz not null,
   count        int  not null default 0,
   primary key (ip, bucket, window_start)
 );
-alter table rate_limits enable row level security;
--- hit_rate_limit(p_ip text, p_bucket text, p_limit int, p_window_seconds int)
---   returns table (allowed boolean, retry_after_seconds int)
---   security definer, set search_path = public
+-- create or replace function hit_rate_limit(p_ip text, p_bucket text, p_limit int, p_window_seconds int)
+--   returns table (allowed boolean, retry_after_seconds int) language plpgsql
+-- No security definer and no RLS: only server code holds DATABASE_URL.
 ```
+
+`schema_migrations` is created by the migration runner itself, not by a migration file.
 
 ### New dependencies
 These are beyond what the scaffold installs, so `tech.md` requires a reason for each:
@@ -353,7 +384,8 @@ These are beyond what the scaffold installs, so `tech.md` requires a reason for 
 - `tldts`: registrable domain via the Public Suffix List, for the nameserver lookup. The crawler spec will reuse it for same-domain checks.
 - `p-limit`: the Wayback concurrency limit.
 - `cheerio`: visible-text extraction.
-- `@supabase/supabase-js`: the database and Storage client.
+- `@neondatabase/serverless`: Postgres on Neon (`neon()` over HTTP in the app, `Client` over WebSockets in the migration runner).
+- `@vercel/blob`: private Blob storage (`put`, `get`, `del`).
 - `server-only`: makes a client import of a server module fail the build.
 - Dev only: `vitest`, `fast-check`, `vite-tsconfig-paths`.
 
@@ -364,7 +396,10 @@ These are beyond what the scaffold installs, so `tech.md` requires a reason for 
 - `LOOKUP_DEADLINE_MS=20000`: total time budget for one lookup.
 - `RATE_LIMIT_SECRET`: the HMAC key for IP hashing. It is required; generate it with `openssl rand -hex 32`.
 
-`SUPABASE_STORAGE_BUCKET` defaults to `revenant`.
+- `DATABASE_URL`: the Neon connection string. It's added by Vercel → Storage → Neon and copied locally with `vercel env pull .env.local`.
+- `BLOB_READ_WRITE_TOKEN`: optional when Vercel OIDC is present. On Vercel, connecting the private store sets `BLOB_STORE_ID`, and Vercel provides `VERCEL_OIDC_TOKEN`; `vercel env pull` writes both locally.
+
+**Dev fallback:** in development, a missing `DATABASE_URL` or missing Blob credentials disable the cache and the rate limiter, with one warning each. In production, either one missing makes the app throw on first use.
 
 ## Error handling
 | Situation | Where | Result |
@@ -376,8 +411,9 @@ These are beyond what the scaffold installs, so `tech.md` requires a reason for 
 | Archive 429/5xx | `waybackGet` | One retry if it fits the deadline; then stale cache; then `archive: "unavailable"` |
 | Deadline reached during CDX | `getCaptures` | Stale cache if loaded, else `archive: "unavailable"`; 200 |
 | Deadline reached during snapshot checks | `lookup` | `died` = latest HTML capture; similarity `null` |
-| Supabase down (cache) | `wayback.ts` | Continue without cache, log warning |
-| Supabase down (rate limit) | `rate-limit.ts` | Fail open, log warning |
+| Neon or Blob down, or disabled in development (cache) | `wayback.ts` | Continue without cache, log warning |
+| Neon down, or disabled in development (rate limit) | `rate-limit.ts` | Fail open, log warning |
+| Migration file fails | `db-migrate.ts` | `ROLLBACK` that file, stop, exit 1 |
 | Unexpected exception | route | 500 `INTERNAL`, generic message, details logged server-side |
 
 ## Correctness properties
@@ -403,7 +439,14 @@ These are checked with fast-check (`*.property.test.ts`).
 
 ## Testing strategy
 - **Vitest** with `environment: "node"` and path aliases matching `tsconfig`. Test files mirror the source: `tests/lib/url.test.ts`, `url.property.test.ts`, `cdx.test.ts`, `cdx.property.test.ts`, `classify.test.ts`, `similarity.property.test.ts`, `parking.test.ts`, `html-text.test.ts`, `deadline.test.ts`, `safe-fetch.test.ts`, `wayback.test.ts`, `wayback.property.test.ts`, `status.test.ts`, `lookup.test.ts`, `rate-limit.test.ts`, `tests/app/api/lookup.test.ts`.
-- **Fakes through `deps`:** `fetch`, `dns.lookup`, the `Resolver`, the cache store, `now` and `sleep`. With fake `sleep` and clock, backoff, delay and deadline tests run instantly and can assert the exact wait times.
+- **Fakes through `deps`:** `fetch`, `dns.lookup`, the `Resolver`, a fake **db** (an in-memory `sql` tagged-template stub that records query text and params), a fake **storage** (in-memory `put`/`get`/`del` that records options), `now` and `sleep`. With fake `sleep` and clock, backoff, delay and deadline tests run instantly and can assert the exact wait times.
+- **db/storage tests:**
+  - Every query is a tagged template whose values arrive as parameters, never inside the SQL text.
+  - Rows map from snake_case to camelCase.
+  - `putObject` always passes `access: "private"`, `addRandomSuffix: true` and `contentType: "application/octet-stream"`.
+  - `getObject` returns `null` when the blob is missing.
+  - `env.blobConfigured()` is true with the token alone, true with the OIDC pair alone, and false with neither.
+- **Migration runner tests:** with a fake `Client`, it creates `schema_migrations`, applies only unrecorded files in filename order, runs each in its own transaction, and rolls back and stops on a failure.
 - **safe-fetch:**
   - `guardedLookup` is tested directly with fake DNS: a blocked address, mixed public and private results, `all: true` versus single-address callbacks, and family filtering.
   - Redirect, size and error mapping are tested with a fake `fetch`.
@@ -412,7 +455,7 @@ These are checked with fast-check (`*.property.test.ts`).
 - **Classification tests:** one test per rule, plus ordering tests (a parked 404 is Parked; a private-resolving host is Buried; non-HTML 2xx is Alive).
 - **Wayback client tests:**
   - Cache and TTL: a cache hit skips the fetch; the TTLs are honored; a 404 is cached; a stale body is preloaded and returned on failure.
-  - Deferred writes: `waybackGet` resolves before any Storage or database write runs (checked with a fake `schedule`); running the scheduled task uploads the body before upserting the row; a failing upload or upsert is logged and never rejects.
+  - Deferred writes: `waybackGet` resolves before any Blob or database write runs (checked with a fake `schedule`); running the scheduled task uploads the body before upserting the row; a failing upload or upsert is logged and never rejects; a Blob URL never appears in a returned value that could reach a response.
   - Retries: `maxAttempts` defaults to 4 and is 2 in a lookup; a `Retry-After` longer than the remaining time is not waited for.
   - Limits: never more than 3 requests in flight; the delay between starts on each slot.
   - Other: the host allowlist; the User-Agent header.

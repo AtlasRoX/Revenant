@@ -36,7 +36,8 @@ Items marked *(added)* are not in plan section 9 but are needed by the rules in 
     Tombstone.tsx SeanceLog.tsx Candle.tsx EctoplasmSlider.tsx Timeline.tsx
     ui/            small shared primitives (Button, Input, ...)
   mcp/             revenant-mcp package (own package.json, bin entry)
-  supabase/migrations/  SQL migrations (added)
+  db/migrations/   SQL migrations, applied in filename order by `npm run db:migrate` (added)
+  scripts/         db-migrate.ts (added)
   tests/
     lib/           mirrors lib/
     mcp/
@@ -60,7 +61,7 @@ Use the optional catch-all `[[...path]]` so `/r/[slug]` itself resolves.
   - Tool definitions that both share live in `lib/mcp/` (pure schemas and descriptions only).
 - **MCP config**: `.kiro/settings/mcp.json` (workspace servers, no secrets). How to use them is in `.kiro/steering/mcp-usage.md`.
 - **Screenshots**: `docs/screenshots/`, written by the Playwright MCP.
-- **DB schema**: `supabase/migrations/`. Tables from plan section 8: `sites`, `pages`, `assets`, `jobs`, `wayback_cache`.
+- **DB schema**: `db/migrations/NNNN_name.sql`, plain Postgres for Neon. `npm run db:migrate` (`scripts/db-migrate.ts`) applies files that aren't yet in `schema_migrations`, each in its own transaction. Tables: `wayback_cache`, `rate_limits`, and later `sites`, `pages`, `assets` and `jobs` (plan section 8).
 
 ## Naming
 | Thing | Convention | Example |
