@@ -33,8 +33,35 @@
 - Before writing the config, I checked each server's install command and URL against its docs and npm.
 - Checked from the terminal: fetch starts with `--allowed-hosts` and rejects unknown flags; neon, vercel and github answer with 401, so they're reachable and waiting for sign-in.
 
+## 2026-11-29: tombstone-lookup tasks 1–11
+
+**Completed tasks** (one commit each)
+- 1: tooling and test setup: Vitest 5 with native tsconfig paths, a `server-only` stub, `noUncheckedIndexedAccess`; a zod override fixes GHSA-mrhx-c7xc-m3w5 in `@vercel/blob`'s dependency tree.
+- 2: validated env (`lib/env.ts`) with the development fallback, and `.env.example`.
+- 3: graveyard theme tokens (Tailwind palette cleared), Cinzel/Inter/JetBrains Mono, skip link, app security headers (checked on `next start`).
+- 4.1–4.4: Neon migrations, the `db:migrate` runner, README Setup. The SQL is tested against PGlite.
+- 5: `normalizeUrl` and SSRF target blocking: 99 unit tests, plus property tests P1–P5 (P5 covers 10 notations per blocked CIDR).
+- 6: reversible tomb slugs (P6).
+- 7: the shared request deadline.
+- 8: `safeFetch` with undici DNS pinning, plus the loopback SSRF test (zero connections, with a positive control).
+- 9: `after()` background scheduler, the Neon `db.ts`, private Blob `storage.ts`.
+- 10: the polite cached Wayback client: limiter, retries, Retry-After, deadline, stale fallback, deferred cache writes.
+- 11: CDX parsing, life span, `getCaptures` (slash fallback, truncation), P7 and P9.
+
+**Kiro features used**
+- Spec-driven task execution from `.kiro/specs/tombstone-lookup/tasks.md`. `design.md` was updated wherever the implementation found something new: Cache Components rules, `checkFetchTarget` for redirect hops, PGlite for SQL tests.
+- Steering that shaped the code: `tech.md` (parameterized SQL, server-only lib), `security.md` (SSRF ranges, private Blob, HMAC IPs), `wayback-etiquette.md` (limiter, User-Agent, retries), `design-system.md` (tokens), `structure.md`.
+- Property-based tests with fast-check: P1–P7 and P9.
+- Hooks: configured, but they didn't fire in this session, so this entry and the README count were written by hand.
+
+**MCP servers used**
+- context7: `undici` `Agent` `connect.lookup` and the `fetch failed` cause chain before writing `lib/safe-fetch.ts`.
+- Bundled Next.js 16 docs (`node_modules/next/dist/docs`, per `AGENTS.md`): Cache Components rules for route handlers, `params` and `generateMetadata`; `after()`.
+- fetch, neon, playwright, vercel, github: not connected in this session.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections
 - 2026-11-29 · Kiro web fetch (built-in tool, not the fetch MCP server) · checked the Next.js 16 `proxy.ts` rename, the Vercel Blob private storage docs, the Neon driver docs and each MCP server's README · steering and `mcp.json`
-- The fetch MCP server hasn't been used yet. Its first job is recording Wayback fixtures in task 11.1.
+- 2026-11-29 · context7.resolve-library-id / query-docs · `undici` 8 `Agent({ connect: { lookup } })` signature, the `all: true` callback shape, and `TypeError('fetch failed', { cause })` · `lib/safe-fetch.ts`
+- The fetch MCP server hasn't been used yet: it wasn't connected in this session. The task 11 CDX fixtures are hand-written in the real shape; real recordings will be added to `tests/fixtures/wayback/SOURCES.md` once it's connected.
