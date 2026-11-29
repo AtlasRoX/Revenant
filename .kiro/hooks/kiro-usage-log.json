@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Kiro usage log on task completion",
+      "trigger": "PostFileSave",
+      "description": "When a spec's tasks.md is saved with newly completed tasks, append a dated entry to KIRO_USAGE.md listing the completed tasks and the Kiro features used.",
+      "matcher": "(^|[\\\\/])\\.kiro[\\\\/]specs[\\\\/][^\\\\/]+[\\\\/]tasks\\.md$",
+      "action": {
+        "type": "agent",
+        "prompt": "A spec's tasks.md was just saved. Log newly completed tasks to KIRO_USAGE.md.\n\n1. Find the tasks marked [x] in the saved tasks.md.\n2. Read KIRO_USAGE.md (create it with a \"# Kiro usage log\" heading if missing). A task counts as newly completed only if it is not already listed in an existing entry for the same spec. Match on spec name plus task number.\n3. If there are no newly completed tasks, make no edit and reply with one line saying so.\n4. Otherwise append one entry at the end of the file:\n\n## YYYY-MM-DD: <spec-name>\n**Completed tasks**\n- <task number> <task title>\n\n**Kiro features used**\n- <feature>: <one line on how it was used>\n\nUse today's date. For Kiro features, list only what this session actually shows was used for these tasks: spec-driven task execution, steering docs that guided the work (name them), hooks that fired (test-on-save, a11y-on-component-save, readme-on-spec-change), MCP servers, property-based tests (fast-check), custom agents, powers. Do not claim features that were not used.\n\nAppend only. Never edit or remove earlier entries."
+      }
+    }
+  ]
+}

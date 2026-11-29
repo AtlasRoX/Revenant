@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "README sync on spec change",
+      "trigger": "PostFileSave",
+      "description": "When any file in .kiro/specs/ is saved, update the Features table in README.md with each spec's status (planned / in progress / done).",
+      "matcher": "(^|[\\\\/])\\.kiro[\\\\/]specs[\\\\/]",
+      "action": {
+        "type": "agent",
+        "prompt": "A file in .kiro/specs/ was just saved. Update the Features table in README.md so it reflects the current status of every spec folder in .kiro/specs/.\n\nStatus rules, per spec folder:\n- planned: no tasks.md, or tasks.md has no completed tasks ([x]) and none in progress ([-]).\n- in progress: tasks.md has at least one completed or in-progress task but not all tasks are completed.\n- done: every task checkbox in tasks.md is [x]. Count only checkbox lines; treat optional tasks (marked with *) as not blocking done.\n\nTable format (keep this exact header):\n\n| Feature | Spec | Status | Tasks |\n|---|---|---|---|\n| Tombstone lookup | `.kiro/specs/tombstone-lookup/` | in progress | 3/8 |\n\nUse the feature name from the spec's requirements.md title, falling back to the folder name in title case. Order rows to match the spec list in .kiro/steering/structure.md, with any extra specs appended.\n\nIf README.md does not exist, create it with a \"# Revenant\" heading, the tagline \"The web forgets. Revenant remembers.\", and a \"## Features\" section containing the table. If README.md exists but has no Features section, add one after the first paragraph. Change only the Features table; leave the rest of README.md untouched. If the table is already correct, make no edit and say so in one line."
+      }
+    }
+  ]
+}

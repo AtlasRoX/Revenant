@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Accessibility check on component save",
+      "trigger": "PostFileSave",
+      "description": "When a file in components/ is saved, review it against design-system.md for contrast, aria labels, keyboard focus and reduced motion, and list violations.",
+      "matcher": "(^|[\\\\/])components[\\\\/].*\\.(tsx?|css)$",
+      "action": {
+        "type": "agent",
+        "prompt": "A component file was just saved. Read it and review it against .kiro/steering/design-system.md. Check:\n\n1. Contrast: only design tokens are used (no raw hex or arbitrary Tailwind colors); text/background pairs meet WCAG AA (4.5:1 body, 3:1 large text and UI boundaries) per the token table; text on ectoplasm/candle fills uses night; moss is not used for meaningful borders.\n2. Color alone: statuses and log levels show an icon and a text label, not just color.\n3. ARIA and semantics: interactive elements have accessible names; icon-only buttons have aria-label; decorative elements (flames, fog, particles) are aria-hidden; component-specific roles from the vocabulary are present (Candle: progress/progressbar with label and value; SeanceLog: role=\"log\" aria-live=\"polite\"; EctoplasmSlider: role=\"slider\" with value; Tombstone: article with heading; dates in <time datetime>).\n4. Keyboard and focus: everything interactive is reachable and operable by keyboard (no click handlers on non-focusable elements without role and tabIndex and key handlers); visible focus style (2px ectoplasm outline, 2px offset) is not removed; touch targets at least 44x44px.\n5. Reduced motion: every animation, transition, flicker or fog effect is disabled or replaced under prefers-reduced-motion: reduce (e.g. motion-safe:/motion-reduce: variants); nothing flashes more than 3 times per second; durations within 150/300/600ms.\n\nOutput a list of violations, each with: line number, rule broken (cite the design-system.md section), and the concrete fix. If there are none, reply with one line: \"No accessibility violations found in <file>.\" Do not edit any files."
+      }
+    }
+  ]
+}

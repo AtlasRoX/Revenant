@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Test on save",
+      "trigger": "PostFileSave",
+      "description": "When a .ts/.tsx file in lib/ or app/api/ is saved, run the related Vitest tests and report failures with a suggested fix.",
+      "matcher": "(^|[\\\\/])(lib|app[\\\\/]api)[\\\\/].*\\.tsx?$",
+      "action": {
+        "type": "agent",
+        "prompt": "A source file in lib/ or app/api/ was just saved. Run only the tests related to it:\n\nnpx vitest related <saved file path> --run\n\nThen report:\n- If all pass: one line with the number of tests passed.\n- If any fail: for each failure, the test name, the assertion that failed (expected vs received), the likely cause in the saved file, and a suggested fix as a short code snippet. For fast-check failures, include the shrunk counterexample.\n- If no related tests exist: say so, and note that tech.md requires unit tests for every exported lib/ function (and property-based tests for URL logic). Name the test file that should exist under tests/ (mirroring the source path).\n- If Vitest is not installed yet: say so in one line and stop.\n\nDo not edit any files. Only report and suggest."
+      }
+    }
+  ]
+}
