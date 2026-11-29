@@ -16,7 +16,7 @@
 - `design.md`: approved after review rounds:
   1. Deadline helper, undici DNS pinning, partial results.
   2. Cache writes deferred with `after()`, `tldts` for the registrable domain, HMAC-SHA-256 for rate-limit IPs (confirmed).
-  3. Supabase replaced with Neon + private Vercel Blob.
+  3. Database and storage moved to Neon + a private Vercel Blob store.
 - `tasks.md`: 22 tasks, reordered so the demo path works first. P10, the windows-1252 fixture, the parent-domain nameserver walk and the Timeline table view are optional. P1–P9, the loopback SSRF test and the classification-order tests are required.
 
 **Hooks** (`.kiro/hooks/`)
