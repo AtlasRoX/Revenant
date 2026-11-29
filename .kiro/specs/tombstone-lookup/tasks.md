@@ -30,14 +30,14 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 3.4 In `next.config.ts`, add the app CSP (`'unsafe-eval'` in development only), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy`, for every path except `/r/*`. Check with `npm run build`, and check the headers with `next start`.
   - _Requirements: 11.1, 13.8_
 
-- [ ] 4. Neon migrations
+- [x] 4. Neon migrations
   - [x] 4.1 Write `db/migrations/0001_wayback_cache.sql` (the table only; no RLS, no bucket).
   - [x] 4.2 Write `db/migrations/0002_rate_limits.sql`: the table `(ip, bucket, window_start, count)` and the plpgsql function `hit_rate_limit(p_ip, p_bucket, p_limit, p_window_seconds)`, without `security definer`.
   - [x] 4.3 Write `scripts/db-migrate.mts` and the `db:migrate` npm script. It uses a `Client` from `@neondatabase/serverless` over WebSockets, creates `schema_migrations`, and applies unrecorded files in filename order, each in its own transaction. It's unit-tested with a fake `Client`, and the real SQL is tested against PGlite (in-process Postgres), including `hit_rate_limit` limits, separate IPs and buckets, pruning and argument checks.
   - [x] 4.4 Add a README "Setup" section:
     - In the Vercel dashboard → Storage, add Neon and a **Private** Blob store, and connect both to the project.
     - Run `vercel env pull .env.local`, then `npm run db:migrate`.
-  - [ ] 4.5 Apply the migrations to the Neon database with the Neon MCP (or `npm run db:migrate`) and log it in `KIRO_USAGE.md`. This waits until the Neon database exists and the Neon MCP is signed in.
+  - [x] 4.5 Applied with `npm run db:migrate` (the Neon MCP wasn't available in this session). Verified tables `wayback_cache`, `rate_limits`, `schema_migrations` and `hit_rate_limit(p_ip text, p_bucket text, p_limit integer, p_window_seconds integer)`. Original wording: Apply the migrations to the Neon database with the Neon MCP (or `npm run db:migrate`) and log it in `KIRO_USAGE.md`. This waits until the Neon database exists and the Neon MCP is signed in.
   - _Requirements: 8.3, 9.3_
 
 - [x] 5. URL normalization and target blocking (`lib/url.ts`, pure, client-safe)
@@ -164,13 +164,13 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 16.2 Write unit tests with fake db deps (and against the real `hit_rate_limit` in PGlite): allowed, blocked with `retryAfter`, fail-open, the raw IP never sent as a parameter, and a stable hash for the same IP and secret.
   - _Requirements: 9.3_
 
-- [ ] 17. Lookup API route (`app/api/lookup/route.ts`)
+- [x] 17. Lookup API route (`app/api/lookup/route.ts`)
   - [x] 17.1 Implement `GET`. The handler lives in `lib/lookup-api.ts` so it can be tested with injected dependencies; the route file only wires it up. Request headers and URL are read before the `try`, because under Cache Components touching the request during prerendering throws a bail-out signal that Next.js must receive (found by `next build`):
     - `maxDuration = 30` only. With Cache Components there's no `runtime` or `dynamic` export; reading the request makes the route dynamic.
     - Read the client IP, rate-limit, normalize, call `lookup` with `schedule: runAfterResponse`, and return 200 JSON with `Cache-Control: no-store`.
     - Map errors to 400 and 429 (`Retry-After`); anything else is a generic 500.
   - [x] 17.2 Write route tests with stubbed `lookup` and `hitRateLimit`: the 200 shape, including `archive: "unavailable"`; missing `url`; each normalize code; 429 with the header; 500 with a generic message.
-  - [ ] 17.3 Checkpoint: `npm run lint` and `npm run build` pass. With `npm run dev`, a single call to `/api/lookup?url=geocities.com` returns a full result; if Neon or Blob isn't configured yet, the cache stays off and the response is still correct.
+  - [x] 17.3 Checkpoint (done locally with the cache on: cold 12.0 s, warm 4.5 s. The preview deploy is part of task 22): `npm run lint` and `npm run build` pass. With `npm run dev`, a single call to `/api/lookup?url=geocities.com` returns a full result; if Neon or Blob isn't configured yet, the cache stays off and the response is still correct.
   - _Requirements: 9.1–9.8_
 
 - [x] 18. Home page search

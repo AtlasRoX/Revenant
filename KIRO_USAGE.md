@@ -139,6 +139,26 @@
 
 - The saving is about 1–2.5 s, not the hoped-for 4 s. The full CDX scan (9–11.5 s, variable) is now the critical path on its own.
 
+**2. Séance loading state.** `LookupSeance` shows the real lookup steps as each one starts ("Knocking on the door…", "Searching the Archive's index — big sites take ~10 s…", "Reading the last words…", and after 12 s "Still listening…") with an elapsed counter. It is not a live region: the page's one `role="status"` line announces only the start and the finish. The fade-in is `motion-safe` only.
+
+**3. Timeline.** The bars flex to fill the card, at 8–64 px each, and scroll only below 12 px per year. The truncation note uses the real `CDX_MAX_ROWS`, passed from the server page.
+
+**4. Real 404s.** `proxy.ts` (Next 16) runs `decodeSlug` on `/tomb/:slug` and rewrites invalid slugs to an unroutable `/_revenant/no-grave`, so `app/not-found.tsx` is served with a real 404. Under PPR the status was otherwise sent before `notFound()` ran. The smoke test checks `/tomb/localhost`, a bad base64 slug and an unknown path: all 404.
+
+**5. Database live**
+- `npm run db:migrate` reported both files already applied. A read-only check confirmed `rate_limits`, `schema_migrations`, `wayback_cache` and `hit_rate_limit(p_ip text, p_bucket text, p_limit integer, p_window_seconds integer)`.
+- `GET /api/lookup?url=geocities.com` with the cache on (`scripts/time-lookup.ps1 -Repeat 2`):
+
+| Call | Time | What it read |
+|---|---|---|
+| 1 (cold) | 12.0 s | Archive: full CDX, fastLatest CDX, `id_` |
+| 2 (warm) | 4.5 s | Neon + private Blob for all three; only the live site check is remote |
+
+- After call 1, Neon held 3 `wayback_cache` rows, each `body_ref` a `*.private.blob.vercel-storage.com` URL. `rate_limits` held HMAC IP hashes (64 hex characters).
+- The warm call is now limited by the live check: geocities.com → www.yahoo.com, a 1 MB page.
+
+**MCP servers used:** none this round. Neon, Vercel and Playwright still don't appear in this session's tools. Docs came from the bundled Next.js docs and the CDX server README.
+
 ## MCP log
 - 2026-11-29 · context7.resolve-library-id / query-docs · checked the private `put`/`get` options and the credential order (token → OIDC + `BLOB_STORE_ID` → `BLOB_READ_WRITE_TOKEN`) in `@vercel/blob` · `design.md` storage section, `env.blobConfigured()`
 - 2026-11-29 · context7.query-docs · checked `neon()` tagged templates, `sql.query(text, params)`, and `Client` over WebSockets for the multi-statement migration runner in `@neondatabase/serverless` · `design.md` db and migration sections
