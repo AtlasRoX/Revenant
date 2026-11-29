@@ -1,3 +1,4 @@
+import { FamousGraves } from "@/components/FamousGraves";
 import { SearchForm } from "@/components/SearchForm";
 
 export default function Home() {
@@ -9,6 +10,7 @@ export default function Home() {
         Archive, and shows when it was born, when it died, and its prime.
       </p>
       <SearchForm />
+      <FamousGraves />
     </section>
   );
 }

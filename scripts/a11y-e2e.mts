@@ -113,7 +113,19 @@ async function main() {
     record("skip link moves to main content", mainFocused);
 
     await page.goto(`${base}/`);
-    await tabThrough(page, 6, "home");
+    await tabThrough(page, 14, "home (search + famous graves)");
+
+    // Famous graves: six one-click links, each opening its tomb page from the keyboard.
+    await page.goto(`${base}/`);
+    const graves = page.getByRole("region", { name: "Famous graves" }).getByRole("link");
+    const count = await graves.count();
+    const names = await graves.allTextContents();
+    record("famous graves: six keyboard-reachable tombstone links", count === 6, names.map((n) => n.slice(0, 18)).join(" | "));
+    await graves.first().focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(`${base}/tomb/reader.google.com`, { timeout: 15_000 });
+    record("famous grave link opens its tomb page", true, page.url());
+    await page.goto(`${base}/`);
     await page.getByLabel("Website address").focus();
     await page.keyboard.type("ftp://example.com");
     await page.keyboard.press("Enter");
