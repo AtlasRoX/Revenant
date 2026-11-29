@@ -204,7 +204,7 @@ The order puts the demo path first. By task 17, `GET /api/lookup` works end to e
   - [x] 21.2 Write `components/TombView.tsx` (client):
     - Fetches with an `AbortController` and renders each state from the design.
     - The unavailable and other-error states show Retry. Loading uses a `role="status"` region.
-  - [x] 21.3 Write `app/tomb/[slug]/page.tsx` and `app/tomb/[slug]/not-found.tsx`. With Partial Prerendering, an invalid slug streams the not-found state with HTTP 200 (status is sent before `notFound()` runs inside `<Suspense>`); every tomb page is `noindex`.
+  - [x] 21.3 Write `app/tomb/[slug]/page.tsx` and `app/tomb/[slug]/not-found.tsx`. Invalid slugs return a real **404**: `proxy.ts` (matcher `/tomb/:slug`) runs `decodeSlug` before rendering and rewrites them to an unroutable path, so `app/not-found.tsx` is served with status 404. Without it, Partial Prerendering would send 200 before `notFound()` runs inside `<Suspense>`. Every tomb page is `noindex`.
     - Await `params` inside a `<Suspense>` child (Cache Components), and call `notFound()` when `decodeSlug` fails.
     - `generateMetadata` sets the title; a `connection()` dynamic marker goes with it.
   - _Requirements: 3.4, 11.4, 13.1–13.8_
